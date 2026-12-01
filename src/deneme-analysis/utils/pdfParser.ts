@@ -1741,7 +1741,7 @@ export async function parseBranchPdf(source: ArrayBuffer, options: BranchOptions
         const result = parseSonucBelgesiPage(tokens, viewport.width);
         const row = result?.subjects[options.subject];
         if (result && row && row.soru === options.questionCount && row.dogru + row.yanlis + row.bos === row.soru) {
-          rows.push({ name: result.name, number: result.numara, classroom: result.sinif, correct: row.dogru, wrong: row.yanlis, blank: row.bos, net: row.net, questionCount: row.soru });
+          rows.push({ name: result.name, number: result.numara, classroom: result.sinif, correct: row.dogru, incorrect: row.yanlis, blank: row.bos, net: row.net, questionCount: row.soru });
           continue;
         }
         // Some publishers use the same title for ordinary student result tables.
