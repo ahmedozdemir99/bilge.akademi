@@ -1,3 +1,4 @@
+import { ExamScanDialog } from './components/ExamScanDialog';
 import { BranchAnalysisView } from './components/BranchAnalysisView';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -46,6 +47,7 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
   });
   const [activeTab, setActiveTab] = useState<NavTab>('students');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [scanOpen, setScanOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isRepairing, setIsRepairing] = useState(false);
 
@@ -204,6 +206,7 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
             <span className="rounded-lg bg-teal-700 p-2 text-white"><GraduationCap className="size-5" aria-hidden="true" /></span>
             <h2 id="embedded-deneme-title" className="text-xl font-semibold text-navy-900 dark:text-slate-100">LGS Deneme Analiz</h2>
           </div>
+          <button type="button" className="appearance-option" onClick={() => setScanOpen(true)}>Belge Tara</button>
           <button type="button" onClick={() => setIsUploadOpen(true)}
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 sm:w-auto">
             <FileUp className="size-4" aria-hidden="true" /> PDF / Excel Yükle
@@ -338,6 +341,7 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
       </footer>
 
       {isUploadOpen && (
+        <ExamScanDialog open={scanOpen} onClose={() => setScanOpen(false)} />
         <UploadModal
           isOpen
           onClose={() => setIsUploadOpen(false)}
