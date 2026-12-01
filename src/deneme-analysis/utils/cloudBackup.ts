@@ -401,13 +401,16 @@ export async function syncArchiveToCloud(
         const snapshot = snapshots[index];
         const data = { ...fields };
         if (group === 'students' && snapshot.exists()) {
+          if (!sameStudent(snapshot.data(), fields)) throw new Error('Öğrenci kimliği çakışıyor (' + id + '); kayıt korunmuştur.');
           const previous = snapshot.data().exams as StudentExamRecord[] | undefined;
           const records = new Map(previous?.map((record) => [record.examId, record]));
-          for (const record of fields.exams as StudentExamRecord[]) records.set(record.examId, record);
+          for (const record of fields.exams as StudentExamRecord[]) if (!records.has(record.examId)) records.set(record.examId, record);
           if (records.size > MAX_EXAMS_PER_STUDENT) {
             throw new Error('Bir öğrencinin deneme sayısı Firebase yedek sınırını aşıyor. Arşivi JSON olarak indirebilirsiniz.');
           }
           data.exams = [...records.values()];
+          data.name = snapshot.data().name;
+          data.numara = snapshot.data().numara;
         }
         if (snapshot.exists()) {
           transaction.update(refs[index], { ...data, updatedAt: serverTimestamp() });
@@ -458,6 +461,20 @@ function legacyIds<T extends { id: string }>(preferred: T[], fallback: T[], pref
 }
 
 /** Keep every backed-up record and prefer the chosen source when a record exists in both. */
+// Compare identity spelling, not presentation (case, Turkish accents, spacing, leading zeroes).
+function identityName(value: unknown): string {
+  return String(value ?? '').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ');
+}
+function identityNumber(value: unknown): string {
+  const number = String(value ?? '').trim();
+  return /^\d+$/.test(number) ? number.replace(/^0+(?=\d)/, '') : number;
+}
+function sameStudent(a: { numara?: unknown; name?: unknown }, b: { numara?: unknown; name?: unknown }): boolean {
+  const name = identityName(a.name);
+  const number = identityNumber(a.numara);
+  return !!name && name === identityName(b.name) && number === identityNumber(b.numara);
+}
+
 function mergePreservingRecords(preferred: ExamArchiveState, fallback: ExamArchiveState): ExamArchiveState {
   const norm = (value: string) => value.toLocaleLowerCase('tr-TR').normalize('NFC').trim().replace(/\s+/g, ' ');
   const exams = new Map(fallback.exams.map(e => [e.id, e]));
@@ -469,7 +486,7 @@ function mergePreservingRecords(preferred: ExamArchiveState, fallback: ExamArchi
   }
   for (const student of preferred.students) {
     const old = students.get(student.id);
-    if (old && (old.numara !== student.numara || norm(old.name) !== norm(student.name))) throw new Error('Öğrenci kimliği çakışıyor. Arşiv korunmuştur.');
+    if (old && (!sameStudent(old, student))) throw new Error('Öğrenci kimliği çakışıyor (' + student.id + '). Arşiv korunmuştur.');
     const records = new Map((old?.exams ?? []).map(r => [r.examId, r]));
     for (const record of student.exams) if (!records.has(record.examId)) records.set(record.examId, record);
     students.set(student.id, { ...(old ?? student), exams: [...records.values()] });
