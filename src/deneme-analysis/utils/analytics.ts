@@ -23,11 +23,85 @@ export function formatTrDelta(value: number | undefined, decimals = 2): string {
   return `${sign}${formatTrNumber(value, decimals)}`;
 }
 
-export function getSortedExams(student: StudentProfile): StudentExamRecord[] {
-  return [...student.exams].sort((a, b) => {
+/**
+ * Legacy records do not distinguish absent sessions from entirely blank sessions.
+ * Require evidence of answers in both sessions; a positive overall score alone is insufficient.
+ */
+export function isAttendedExamRecord(rec: StudentExamRecord | undefined | null): boolean {
+  if (!rec) return false;
+  const hasAnswers = (keys: SubjectKey[]) => keys.some((key) => {
+    const score = rec.subjects?.[key];
+    return !!score && (score.dogru > 0 || score.yanlis > 0 ||
+      (Number.isFinite(score.net) && score.net !== 0));
+  });
+  return hasAnswers(['turkce', 'tarih', 'din', 'ingilizce']) &&
+    hasAnswers(['matematik', 'fen']);
+}
+
+/** Build an analysis-only projection; never modify or delete archived records. */
+export function buildAnalysisState(state: ExamArchiveState): ExamArchiveState {
+  const ids = new Set(state.exams.map(ex => ex.id));
+  const students = state.students.map(student => ({
+    ...student, exams: getAttendedExams(student, ids),
+  })).filter(student => student.exams.length > 0);
+  const mean = (records: StudentExamRecord[], value: (r: StudentExamRecord) => number) =>
+    records.length ? Math.round(records.reduce((sum, r) => sum + value(r), 0) / records.length * 100) / 100 : undefined;
+  const exams = state.exams.map(ex => {
+    const records = students.flatMap(s => s.exams.filter(r => r.examId === ex.id));
+    return {
+      ...ex, studentCount: records.length,
+      schoolAvgLgs: mean(records, r => r.lgsPuan),
+      schoolAvgToplamNet: mean(records, r => r.toplam.net),
+      schoolSubjectNets: Object.fromEntries(SUBJECT_LIST.map(s => [s.key, mean(records, r => r.subjects[s.key].net)])),
+      // External population averages cannot be verified against the attendance rule.
+      generalAvgLgs: undefined, generalAvgToplamNet: undefined, generalSubjectNets: undefined,
+    };
+  });
+  const projected = students.map(student => ({
+    ...student,
+    exams: student.exams.map(record => {
+      const school = students.flatMap(s => s.exams.filter(r => r.examId === record.examId));
+      const group = students.filter(s => s.sinif === student.sinif).flatMap(s => s.exams.filter(r => r.examId === record.examId));
+      const rank = (rows: StudentExamRecord[]) => 1 + rows.filter(r => r.lgsPuan > record.lgsPuan).length;
+      const subjects = { ...record.subjects };
+      for (const s of SUBJECT_LIST) {
+        subjects[s.key] = { ...subjects[s.key], sinifOrt: mean(group, r => r.subjects[s.key].net), kurumOrt: mean(school, r => r.subjects[s.key].net), genelOrt: undefined };
+      }
+      return { ...record, subjects, okulOrtPuan: mean(school, r => r.lgsPuan), genelOrtPuan: undefined,
+        toplam: { ...record.toplam, sinifOrt: mean(group, r => r.toplam.net), kurumOrt: mean(school, r => r.toplam.net), genelOrt: undefined },
+        dereceler: { sinif: rank(group), okul: rank(school) },
+        katilimlar: { sinif: group.length, okul: school.length },
+      };
+    }),
+  }));
+  return { exams, students: projected };
+}
+
+/**
+ * Returns unique, chronologically ordered exams that the student actually attended.
+ * Optionally restricts to examIds currently present in the archive.
+ */
+export function getAttendedExams(
+  student: StudentProfile,
+  validExamIds?: Set<string>
+): StudentExamRecord[] {
+  if (!student.exams || student.exams.length === 0) return [];
+  const byExamId = new Map<string, StudentExamRecord>();
+  for (const ex of student.exams) {
+    if (!isAttendedExamRecord(ex)) continue;
+    if (validExamIds && !validExamIds.has(ex.examId)) continue;
+    if (!byExamId.has(ex.examId)) {
+      byExamId.set(ex.examId, ex);
+    }
+  }
+  return Array.from(byExamId.values()).sort((a, b) => {
     if (a.examOrder !== b.examOrder) return a.examOrder - b.examOrder;
     return a.examDate.localeCompare(b.examDate);
   });
+}
+
+export function getSortedExams(student: StudentProfile): StudentExamRecord[] {
+  return getAttendedExams(student);
 }
 
 export interface StudentProgressSummary {
@@ -91,9 +165,9 @@ export function getStudentSummaryForExam(
 
   const bestLgs = Math.max(...sorted.map((e) => e.lgsPuan));
   const avgLgs =
-    Math.round((sorted.reduce((a, e) => a + e.lgsPuan, 0) / sorted.length) * 100) / 100;
+    sorted.reduce((sum, exam) => sum + exam.lgsPuan, 0) / sorted.length;
   const avgNet =
-    Math.round((sorted.reduce((a, e) => a + e.toplam.net, 0) / sorted.length) * 100) / 100;
+    sorted.reduce((sum, exam) => sum + exam.toplam.net, 0) / sorted.length;
 
   return {
     latest,
@@ -453,7 +527,7 @@ export function buildSchoolKazanimWeaknesses(
 ): SchoolKazanimWeakness[] {
   const map = new Map<
     string,
-    { subject: SubjectKey; text: string; pctSum: number; count: number; struggling: number }
+    { subject: SubjectKey; text: string; count: number; correctStudents: number; struggling: number }
   >();
 
   for (const student of state.students) {
@@ -470,11 +544,11 @@ export function buildSchoolKazanimWeaknesses(
       const entry = map.get(key) ?? {
         subject: k.subject,
         text: k.text,
-        pctSum: 0,
         count: 0,
+        correctStudents: 0,
         struggling: 0,
       };
-      entry.pctSum += k.basariYuzdesi;
+      if (k.dogru > 0) entry.correctStudents += 1;
       entry.count += 1;
       if (k.basariYuzdesi < 50) entry.struggling += 1;
       map.set(key, entry);
@@ -486,7 +560,7 @@ export function buildSchoolKazanimWeaknesses(
       subject: e.subject,
       text: e.text,
       studentCount: e.count,
-      avgSuccessPct: Math.round(e.pctSum / Math.max(1, e.count)),
+      avgSuccessPct: Math.round((e.correctStudents / Math.max(1, e.count)) * 100),
       strugglingStudentCount: e.struggling,
     }))
     .sort((a, b) => a.avgSuccessPct - b.avgSuccessPct);
