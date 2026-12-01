@@ -458,31 +458,26 @@ function legacyIds<T extends { id: string }>(preferred: T[], fallback: T[], pref
 }
 
 /** Keep every backed-up record and prefer the chosen source when a record exists in both. */
-export function mergeArchives(preferred: ExamArchiveState, fallback: ExamArchiveState): ExamArchiveState {
-  const examIds = legacyIds(preferred.exams, fallback.exams, 'exam');
-  const exams = new Map(fallback.exams.map((exam) => [exam.id, exam]));
-  preferred.exams.forEach((exam) => {
-    const id = examIds.get(exam.id) ?? exam.id;
-    exams.set(id, { ...exam, id });
-  });
-
-  const studentIds = legacyIds(preferred.students, fallback.students, 'stu');
-  const students = new Map(fallback.students.map((student) => [student.id, student]));
-  for (const student of preferred.students) {
-    const id = studentIds.get(student.id) ?? student.id;
-    const previous = students.get(id);
-    const records = new Map(previous?.exams.map((record) => [record.examId, record]) ?? []);
-    student.exams.forEach((record) => {
-      const examId = examIds.get(record.examId) ?? record.examId;
-      records.set(examId, { ...record, examId });
-    });
-    students.set(id, { ...student, id, exams: [...records.values()] });
+function mergePreservingRecords(preferred: ExamArchiveState, fallback: ExamArchiveState): ExamArchiveState {
+  const norm = (value: string) => value.toLocaleLowerCase('tr-TR').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const exams = new Map(fallback.exams.map(e => [e.id, e]));
+  const students = new Map(fallback.students.map(st => [st.id, st]));
+  for (const exam of preferred.exams) {
+    const old = exams.get(exam.id);
+    if (old && (norm(old.name) !== norm(exam.name) || old.examDate !== exam.examDate)) throw new Error('Deneme kimliği çakışıyor. Arşiv korunmuştur.');
+    if (!old) exams.set(exam.id, exam);
   }
-
-  return {
-    exams: [...exams.values()].sort((a, b) => a.examOrder - b.examOrder || a.examDate.localeCompare(b.examDate)),
-    students: [...students.values()],
-  };
+  for (const student of preferred.students) {
+    const old = students.get(student.id);
+    if (old && (old.numara !== student.numara || norm(old.name) !== norm(student.name))) throw new Error('Öğrenci kimliği çakışıyor. Arşiv korunmuştur.');
+    const records = new Map((old?.exams ?? []).map(r => [r.examId, r]));
+    for (const record of student.exams) if (!records.has(record.examId)) records.set(record.examId, record);
+    students.set(student.id, { ...(old ?? student), exams: [...records.values()] });
+  }
+  return { exams: [...exams.values()].sort((a,b) => a.examOrder-b.examOrder), students: [...students.values()] };
+}
+export function mergeArchives(preferred: ExamArchiveState, fallback: ExamArchiveState): ExamArchiveState {
+  return mergePreservingRecords(preferred, fallback);
 }
 
 export async function syncSharedBranches(uid: string, local: BranchExam[], write: boolean): Promise<BranchExam[]> {
