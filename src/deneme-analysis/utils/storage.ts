@@ -80,8 +80,6 @@ export function mergeExamBundle(
   };
 
   const studentMap = new Map<string, StudentProfile>();
-  const exactNameIndex = new Map<string, string>();
-  const sortedTokenNameIndex = new Map<string, string>();
 
   for (const s of prev.students) {
     studentMap.set(s.id, {
@@ -89,10 +87,6 @@ export function mergeExamBundle(
       sinif: normalizeClassName(s.sinif),
       exams: [...s.exams],
     });
-    if (!s.id.startsWith('bilge-ornek-ogrenci-')) {
-      exactNameIndex.set(buildNameSignature(s.name), s.id);
-      sortedTokenNameIndex.set(buildSortedTokensSignature(s.name), s.id);
-    }
   }
 
   let matchedCount = 0;
@@ -110,42 +104,21 @@ export function mergeExamBundle(
     const incomingSig = buildNameSignature(item.name);
     const incomingSortedTokens = buildSortedTokensSignature(item.name);
 
-    // 1. Primary match by Student Key (NO_<numara>)
-    let targetId: string | undefined = studentMap.has(item.studentKey)
-      ? item.studentKey
-      : undefined;
-
-    // Verify if matched by student number across different publishers that names are compatible
-    // (guards against rare cases where a different publisher assigned arbitrary sequential numbers)
-    if (targetId) {
-      const existingByNo = studentMap.get(targetId)!;
-      const existingSig = buildNameSignature(existingByNo.name);
-      const dist = editDistance(existingSig, incomingSig);
-      const sameTokens = buildSortedTokensSignature(existingByNo.name) === incomingSortedTokens;
-      if (!sameTokens && dist > 3 && existingSig.slice(0, 4) !== incomingSig.slice(0, 4)) {
-        // Number collided with a completely different student name; fall back to name matching
-        targetId = undefined;
-      }
-    }
-
-    // 2. Exact normalized name match (ignoring spaces/diacritics)
-    if (!targetId && !examMeta.isSample) {
-      targetId = exactNameIndex.get(incomingSig);
-    }
-
-    // 3. Reversed "SOYAD AD" vs "AD SOYAD" token match
-    if (!targetId && !examMeta.isSample) {
-      targetId = sortedTokenNameIndex.get(incomingSortedTokens);
-    }
-
-    // 4. Fuzzy 1-2 character match (handles dropped Turkish letters like Ğ/Ş/İ in PDF fonts)
-    if (!targetId && !examMeta.isSample && incomingSig.length >= 6) {
-      for (const [existingId, existingStudent] of studentMap.entries()) {
-        if (!existingId.startsWith('bilge-ornek-ogrenci-') && editDistance(buildNameSignature(existingStudent.name), incomingSig) <= 2) {
-          targetId = existingId;
-          break;
-        }
-      }
+    // Match only a valid student number with a compatible name.
+    const number = (item.numara || '').trim().replace(/^0+/, '');
+    let targetId: string | undefined;
+    if (number && !examMeta.isSample) {
+      const candidates = [...studentMap.values()].filter((student) => {
+        if (student.id.startsWith('bilge-ornek-ogrenci-')) return false;
+        if ((student.numara || '').trim().replace(/^0+/, '') !== number) return false;
+        const signature = buildNameSignature(student.name);
+        return signature === incomingSig ||
+          buildSortedTokensSignature(student.name) === incomingSortedTokens ||
+          (incomingSig.length >= 6 && editDistance(signature, incomingSig) <= 2);
+      });
+      if (candidates.length === 1) targetId = candidates[0].id;
+    } else if (examMeta.isSample && studentMap.has(item.studentKey)) {
+      targetId = item.studentKey;
     }
 
     const existing = targetId ? studentMap.get(targetId) : undefined;
@@ -167,7 +140,10 @@ export function mergeExamBundle(
       newStudentsCount += 1;
       let newId = examMeta.isSample ? item.studentKey : buildStudentKey(item.numara, item.name, cleanSinif);
       if (studentMap.has(newId)) {
-        newId = `${newId}_${incomingSig.slice(0, 6)}`;
+        const prefix = `${newId}_${incomingSig.slice(0, 6)}`;
+        newId = prefix;
+        let suffix = 2;
+        while (studentMap.has(newId)) newId = `${prefix}_${suffix++}`;
       }
       const newProfile: StudentProfile = {
         id: newId,
@@ -177,10 +153,6 @@ export function mergeExamBundle(
         exams: [updatedRecord],
       };
       studentMap.set(newProfile.id, newProfile);
-      if (!examMeta.isSample) {
-        exactNameIndex.set(incomingSig, newProfile.id);
-        sortedTokenNameIndex.set(incomingSortedTokens, newProfile.id);
-      }
     }
   }
 
