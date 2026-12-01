@@ -229,6 +229,11 @@ export interface CloudLoadResult {
 export async function loadArchiveFromCloud(uid: string): Promise<CloudLoadResult> {
   requireOwner(uid);
   const main = await readArchive(SHARED_ARCHIVE, db, 'denemeArchives');
+  // Common archive is authoritative once initialized. Do not re-import historical
+  // personal snapshots (old spellings and superseded exam IDs may conflict).
+  // Legacy data is retained unchanged and remains a fallback before initialization.
+  requireOwner(uid);
+  if (main.exists) return main;
   const personal = await readArchive(uid, db, 'denemeArchives');
   const legacy = await Promise.all([
     readArchive(uid, legacyDb, 'denemeArchives'),
