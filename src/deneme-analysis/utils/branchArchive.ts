@@ -18,6 +18,7 @@ export function readBranchExams(owner?: string): BranchExam[] {
 export function updateBranchExams(update: (exams: BranchExam[]) => BranchExam[], owner?: string) {
   const next = update(readBranchExams(owner));
   localStorage.setItem(owner ? `${archiveKey}:${owner}` : archiveKey, JSON.stringify(next));
+  window.dispatchEvent(new Event('deneme-branch-archive-changed'));
   return next;
 }
 
