@@ -6,7 +6,7 @@ import type { ExamArchiveState } from '../types/exam';
 import { loadArchiveFromCloud, mergeArchives, syncArchiveToCloud, syncSharedBranches } from '../utils/cloudBackup';
 
 function actualRecords(archive: ExamArchiveState): ExamArchiveState {
-  const exams = archive.exams.filter((exam) => !exam.id.startsWith('bilge-ornek-'));
+  const exams = archive.exams.filter((exam) => !exam.isSample && !exam.id.startsWith('bilge-ornek-'));
   const ids = new Set(exams.map((exam) => exam.id));
   return {
     exams,
@@ -94,7 +94,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
         setStatus('');
         setProgress(null);
         setPhase('');
-        setError(errorText(issue));
+        setError(errorText(issue) + ' Bazı kayıtlar gönderilmiş olabilir; yerel arşivi koruyup işlemi tekrar deneyin.');
         return false;
       }
     })().finally(() => {
