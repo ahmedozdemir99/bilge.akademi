@@ -1,5 +1,5 @@
 import { readBranchExams, updateBranchExams, mergeBranchBackup } from '../utils/branchArchive';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import type { ExamArchiveState } from '../types/exam';
@@ -104,10 +104,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
       setBusy(false);
     });
     active.current = task;
-    return task.then((saved) => {
-      if (saved && dirty.current && latest.current !== source && auth.currentUser?.uid === user.uid) return save();
-      return saved;
-    });
+    return task;
   }, [user, owner]);
 
   const restore = useCallback(async () => {
@@ -153,25 +150,6 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     active.current = task;
     await task;
   }, [onRestore, user, owner]);
-
-  useEffect(() => {
-    if (!user?.emailVerified || !dirty.current) return;
-    const timer = window.setTimeout(() => { void save(); }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [archive, save, user]);
-
-  useEffect(() => {
-    if (!user?.emailVerified) return;
-    const flush = () => { if (dirty.current) void save(); };
-    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
-    document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('online', flush);
-    return () => {
-      document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('online', flush);
-      flush();
-    };
-  }, [save, user]);
 
   const markDirty = useCallback(() => { dirty.current = true; }, []);
   return { status, error, busy, slow, progress, phase, save, restore, markDirty };
