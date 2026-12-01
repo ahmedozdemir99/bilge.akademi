@@ -332,10 +332,14 @@ service cloud.firestore {
     }
 
     // Deneme Analizi backup: isolated from /users profile validation.
+    function canAccessDenemeArchive(userId) {
+      return isVerifiedUser() && (isOwner(userId) || userId == 'bilge_ortak_arsiv');
+    }
+
     match /denemeArchives/{userId} {
-      allow get: if isVerifiedUser() && isOwner(userId);
+      allow get: if canAccessDenemeArchive(userId);
       allow list, delete: if false;
-      allow create: if isVerifiedUser() && isOwner(userId) &&
+      allow create: if canAccessDenemeArchive(userId) &&
         incoming().keys().hasAll(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt']) &&
         incoming().ownerId == userId && incoming().displayName is string &&
@@ -343,7 +347,7 @@ service cloud.firestore {
         incoming().studentCount is int && incoming().studentCount >= 0 && incoming().studentCount <= 5000 &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time &&
         incoming().lastBackupAt == request.time;
-      allow update: if isVerifiedUser() && isOwner(userId) &&
+      allow update: if canAccessDenemeArchive(userId) &&
         existing().ownerId == userId && incoming().ownerId == userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().keys().hasOnly(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt']) &&
@@ -353,7 +357,7 @@ service cloud.firestore {
         incoming().lastBackupAt == request.time && incoming().updatedAt == request.time;
       match /{recordType}/{recordId} {
         function isArchiveRecord() {
-          return recordType in ['exams', 'students'] && isVerifiedUser() && isOwner(userId);
+          return recordType in ['exams', 'students'] && canAccessDenemeArchive(userId);
         }
         function isValidArchiveWrite() {
           return isArchiveRecord() && isValidId(recordId) &&
