@@ -368,6 +368,12 @@ service cloud.firestore {
         allow get, list: if isArchiveRecord();
         allow create: if isValidArchiveWrite() && incoming().createdAt == request.time;
         allow update: if isValidArchiveWrite() && incoming().createdAt == existing().createdAt;
+        // Remove obsolete shared records only together with a new root backup commit.
+        // Personal legacy archives and every other collection retain their existing rules.
+        allow delete: if userId == 'bilge_ortak_arsiv' && isArchiveRecord() &&
+          isValidId(recordId) && existing().ownerId == userId && existing().id == recordId &&
+          getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.updatedAt == request.time &&
+          getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.lastBackupAt == request.time;
       }
     }
 
