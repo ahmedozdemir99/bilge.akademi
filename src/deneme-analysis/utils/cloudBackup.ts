@@ -36,6 +36,8 @@ const MAX_EXAMS_PER_STUDENT = 100;
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 const MAX_BATCH_OPS = 8;
 
+const SHARED_ARCHIVE = 'bilge_ortak_arsiv';
+
 function requireOwner(uid: string) {
   if (auth.currentUser?.uid !== uid || !auth.currentUser.emailVerified) {
     throw new Error('Firebase yedeği için doğrulanmış hesabınızla giriş yapın.');
@@ -224,7 +226,8 @@ export interface CloudLoadResult {
 
 export async function loadArchiveFromCloud(uid: string): Promise<CloudLoadResult> {
   requireOwner(uid);
-  const main = await readArchive(uid, db, 'denemeArchives');
+  const main = await readArchive(SHARED_ARCHIVE, db, 'denemeArchives');
+  const personal = await readArchive(uid, db, 'denemeArchives');
   const legacy = await Promise.all([
     readArchive(uid, legacyDb, 'denemeArchives'),
     readArchive(uid, legacyDb, 'users'),
@@ -238,7 +241,7 @@ export async function loadArchiveFromCloud(uid: string): Promise<CloudLoadResult
     }
   }));
   requireOwner(uid);
-  const archive = mergeArchives(main.archive, mergeArchives(legacy[0], legacy[1]));
+  const archive = mergeArchives(main.archive, mergeArchives(personal.archive, mergeArchives(legacy[0], legacy[1])));
   return { ...main, exists: main.exists || archive.exams.length > 0, archive };
 }
 
@@ -335,11 +338,11 @@ export async function syncArchiveToCloud(
     throw new Error('Arşiv Firebase yedek sınırını aşıyor. Tam arşivi JSON olarak indirebilirsiniz.');
   }
   requireOwner(uid);
-  const safeUid = uid;
+  const safeUid = SHARED_ARCHIVE;
   const safeDisplayName = clampString(displayName, MAX_DISPLAY_NAME_LEN, 'Kullanıcı');
   const rootRef = doc(db, 'denemeArchives', safeUid);
 
-  const manifest = currentManifest?.uid === uid
+  const manifest = currentManifest?.uid === safeUid
     ? currentManifest
     : (await loadArchiveFromCloud(uid)).manifest;
 
@@ -389,7 +392,7 @@ export async function syncArchiveToCloud(
     const chunk = ops.slice(offset, offset + MAX_BATCH_OPS);
     await runTransaction(db, async (transaction) => {
       requireOwner(uid);
-      const refs = chunk.map(({ group, id }) => doc(db, 'denemeArchives', uid, group, id));
+      const refs = chunk.map(({ group, id }) => doc(db, 'denemeArchives', safeUid, group, id));
       const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
       requireOwner(uid);
       chunk.forEach(({ group, id, fields }, index) => {
@@ -407,7 +410,7 @@ export async function syncArchiveToCloud(
         if (snapshot.exists()) {
           transaction.update(refs[index], { ...data, updatedAt: serverTimestamp() });
         } else {
-          transaction.set(refs[index], { ...data, id, ownerId: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+          transaction.set(refs[index], { ...data, id, ownerId: safeUid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
         }
       });
     });
@@ -426,7 +429,7 @@ export async function syncArchiveToCloud(
       updatedAt: serverTimestamp(),
     };
     if (root.exists()) transaction.update(rootRef, data);
-    else transaction.set(rootRef, { ...data, ownerId: uid, createdAt: serverTimestamp() });
+    else transaction.set(rootRef, { ...data, ownerId: safeUid, createdAt: serverTimestamp() });
   });
   options?.onProgress?.(ops.length + 1, ops.length + 1);
 
