@@ -1,3 +1,5 @@
+import { makeArchiveJson, readArchiveJson, readBranchExams } from '../utils/branchArchive';
+import type { BranchExam } from '../utils/branchHistory';
 import React, { useRef, useState } from 'react';
 import {
   FileUp,
@@ -20,7 +22,9 @@ interface ExamArchiveViewProps {
   onOpenUpload: () => void;
   onDeleteExam: (examId: string) => void;
   onRenameExam: (examId: string, newName: string) => void;
-  onImportJson: (state: ExamArchiveState) => void;
+  onImportJson: (state: ExamArchiveState, branches?: BranchExam[]) => Promise<void>;
+  owner: string;
+  cloudBusy: boolean;
   onLoadSample: () => void;
 }
 
@@ -30,6 +34,8 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   onDeleteExam,
   onRenameExam,
   onImportJson,
+  owner,
+  cloudBusy,
   onLoadSample,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -41,7 +47,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
   const sortedExams = [...state.exams].sort((a, b) => a.examOrder - b.examOrder);
 
   const handleExportBackup = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const blob = new Blob([makeArchiveJson(state, readBranchExams(owner))], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -55,12 +61,9 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as ExamArchiveState;
-      if (!parsed || !Array.isArray(parsed.exams) || !Array.isArray(parsed.students)) {
-        throw new Error('Geçersiz arşiv yedek dosyası.');
-      }
+      const parsed = readArchiveJson(text);
       setImportError(null);
-      onImportJson(parsed);
+      await onImportJson(parsed.state, parsed.branchExams);
     } catch {
       setImportError('JSON yedek dosyası okunamadı. Lütfen geçerli bir arşiv yedeği seçin.');
     } finally {
@@ -99,7 +102,7 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
           <button
             type="button"
             onClick={handleExportBackup}
-            disabled={state.exams.length === 0}
+            disabled={state.exams.length === 0 && readBranchExams(owner).length === 0}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
@@ -108,10 +111,11 @@ export const ExamArchiveView: React.FC<ExamArchiveViewProps> = ({
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
+            disabled={cloudBusy}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Upload className="h-3.5 w-3.5" />
-            JSON Yükle
+            JSON Yükle ve Buluta Kaydet
           </button>
           <input
             ref={jsonInputRef}
