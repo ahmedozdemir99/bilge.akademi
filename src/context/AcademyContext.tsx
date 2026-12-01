@@ -736,20 +736,31 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       }
       const safeDisplay = displayName.trim().slice(0, 100);
       if (safeDisplay.length < 2) {
-        notify('error', 'Geçersiz ad', 'Ad soyad en az 2 karakter olmalıdır.');
-        return;
+        throw new Error('Ad soyad en az 2 karakter olmalıdır.');
       }
-      const path = `users/${user.uid}`;
       try {
-        await setDoc(doc(db, 'users', user.uid), {
-          uid: user.uid,
-          createdAt: profile?.uid === user.uid ? (await getDoc(doc(db, 'users', user.uid))).data()?.createdAt ?? serverTimestamp() : serverTimestamp(),
-          role: isBootstrapAdmin ? 'admin' : (profile?.role ?? 'student'),
+        const ref = doc(db, 'users', user.uid);
+        const snapshot = await getDocFromServer(ref);
+        if (auth.currentUser?.uid !== user.uid || !user.emailVerified) {
+          throw new Error('Doğrulanmış Google oturumunuzla yeniden giriş yapın.');
+        }
+        const fields = {
           displayName: safeDisplay,
           schoolName: schoolName.trim().slice(0, 120),
           branch: branch.trim().slice(0, 80),
           updatedAt: serverTimestamp(),
-        }, { merge: true });
+        };
+        if (snapshot.exists()) {
+          // Keep the stored role, UID and creation timestamp unchanged.
+          await updateDoc(ref, fields);
+        } else {
+          await setDoc(ref, {
+            ...fields,
+            uid: user.uid,
+            role: user.email === 'ahmedkadiri99@gmail.com' ? 'admin' : 'student',
+            createdAt: serverTimestamp(),
+          });
+        }
         setProfile((prev) =>
           prev
             ? {
