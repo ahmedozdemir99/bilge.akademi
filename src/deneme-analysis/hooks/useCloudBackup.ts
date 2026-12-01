@@ -1,9 +1,9 @@
-import { readBranchExams, updateBranchExams, mergeBranchBackup } from '../utils/branchArchive';
+import { readBranchExams, updateBranchExams } from '../utils/branchArchive';
 import { useCallback, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import type { ExamArchiveState } from '../types/exam';
-import { loadArchiveFromCloud, mergeArchives, syncArchiveToCloud, syncSharedBranches } from '../utils/cloudBackup';
+import { readSharedSnapshot, replaceSharedSnapshot } from '../utils/cloudBackup';
 
 function actualRecords(archive: ExamArchiveState): ExamArchiveState {
   const exams = archive.exams.filter((exam) => !exam.isSample && !exam.id.startsWith('bilge-ornek-'));
@@ -60,11 +60,12 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     }
     const source = latest.current;
     const local = actualRecords(source);
-    if (local.exams.length === 0 && readBranchExams(owner).length === 0) {
+    const localBranches = readBranchExams(owner);
+    if (local.exams.length === 0 && localBranches.length === 0) {
       dirty.current = false;
       setError('');
-      setStatus('Yedeklenecek deneme bulunamadı.');
-      return Promise.resolve(true);
+      setStatus('Boş arşiv buluta yazılmaz; ortak bulut yedeği korunuyor.');
+      return Promise.resolve(false);
     }
     setBusy(true);
     setSlow(false);
@@ -75,18 +76,12 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     setError('');
     const task = (async () => {
       try {
-        const remote = await loadArchiveFromCloud(user.uid);
-        if (auth.currentUser?.uid !== user.uid) return false;
-        setPhase('Kayıtlar hazırlanıyor…');
-        await syncArchiveToCloud(user.uid, user.displayName || 'Öğretmen', mergeArchives(local, remote.archive), remote.manifest, {
-          onProgress: (completed, total) => {
-            setProgress(Math.round((completed / total) * 100));
-            setPhase(completed === total ? 'Firebase kaydı tamamlandı.' : `Firebase kayıtları gönderiliyor (${completed}/${total})`);
-          },
+        const saved = await replaceSharedSnapshot(user.uid, user.displayName || 'Öğretmen', local, localBranches, (completed, total) => {
+          setProgress(Math.round((completed / total) * 100));
+          setPhase(completed === total ? 'Firebase kaydı tamamlandı.' : `Firebase kayıtları gönderiliyor (${completed}/${total})`);
         });
-        const branches = await syncSharedBranches(user.uid, readBranchExams(owner), true);
         if (auth.currentUser?.uid !== user.uid) return false;
-        updateBranchExams(current => mergeBranchBackup(current, branches).exams, owner);
+        if (!saved) { setStatus('Yedekleme iptal edildi. Bulut değiştirilmedi.'); setPhase(''); return false; }
         dirty.current = source !== latest.current;
         setStatus('Deneme Analiz arşivi Firebase’e yedeklendi.');
         return true;
@@ -94,7 +89,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
         setStatus('');
         setProgress(null);
         setPhase('');
-        setError(errorText(issue) + ' Bazı kayıtlar gönderilmiş olabilir; yerel arşivi koruyup işlemi tekrar deneyin.');
+        setError(errorText(issue) + ' Yedekleme tek işlem olarak yapılır; yerel arşivinizi koruyun.');
         return false;
       }
     })().finally(() => {
@@ -122,18 +117,21 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     setError('');
     const task = (async () => {
       try {
-        const result = await loadArchiveFromCloud(user.uid);
+        const result = await readSharedSnapshot(user.uid);
         if (auth.currentUser?.uid !== user.uid) return false;
-        const branches = await syncSharedBranches(user.uid, readBranchExams(owner), false);
-        if (auth.currentUser?.uid !== user.uid) return false;
-        updateBranchExams(current => mergeBranchBackup(current, branches).exams, owner);
-        if (!result.exists && !branches.length) {
+        if (!result.exists) {
           setStatus('Firebase’de Deneme Analiz yedeği bulunamadı.');
           return true;
         }
-        onRestore(mergeArchives(latest.current, result.archive));
+        if ((latest.current.exams.length || latest.current.students.length || readBranchExams(owner).length) &&
+            !window.confirm('Cihazdaki LGS ve branş arşivi, son ortak bulut yedeğiyle değiştirilecek. Yerel değişiklikler varsa önce JSON yedeği alın. Devam edilsin mi?')) {
+          setStatus('Geri yükleme iptal edildi.'); setPhase(''); return false;
+        }
+        updateBranchExams(() => result.branches, owner);
+        onRestore(result.archive);
+        dirty.current = false;
         setPhase('Buluttan geri yükleme tamamlandı.');
-        setStatus('Firebase yedeği mevcut deneme arşivinizle birleştirildi.');
+        setStatus('Son ortak Firebase yedeği geri yüklendi.');
         return true;
       } catch (issue) {
         setStatus('');
