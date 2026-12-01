@@ -333,7 +333,7 @@ service cloud.firestore {
 
     // Deneme Analizi backup: isolated from /users profile validation.
     function canAccessDenemeArchive(userId) {
-      return isApprovedTeacher() && (isOwner(userId) || userId == 'bilge_ortak_arsiv');
+      return isVerifiedUser() && (isOwner(userId) || userId == 'bilge_ortak_arsiv');
     }
 
     match /denemeArchives/{userId} {
