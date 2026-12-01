@@ -57,6 +57,10 @@ const academyOwned = new Set([
   'components/UploadModal.tsx',
   'utils/excelHandler.ts',
   'utils/storage.ts',
+  // Keep the existing PDF reader until upstream scan parsing is compatible.
+  'utils/pdfParser.ts',
+  'utils/scanPdf.ts',
+  'components/ExamScanDialog.tsx',
 ]);
 
 const temp = mkdtempSync(join(tmpdir(), 'deneme-merge-'));
