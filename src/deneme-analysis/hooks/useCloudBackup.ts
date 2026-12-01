@@ -6,6 +6,16 @@ import { auth } from '../../lib/firebase';
 import type { ExamArchiveState } from '../types/exam';
 import { readSharedSnapshot, replaceSharedSnapshot } from '../utils/cloudBackup';
 
+
+// Keep the baseline per open tab and persist it for reloads. Do not adopt another
+// tab's newer revision merely by reading localStorage during a save.
+function readBaseline(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeBaseline(key: string, revision: string | null) {
+  try { if (revision === null) localStorage.removeItem(key); else localStorage.setItem(key, revision); } catch { /* next reload must restore */ }
+}
+
 function actualRecords(archive: ExamArchiveState): ExamArchiveState {
   const exams = archive.exams.filter((exam) => !exam.isSample && !exam.id.startsWith('bilge-ornek-'));
   const ids = new Set(exams.map((exam) => exam.id));
@@ -50,6 +60,9 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
   const [phase, setPhase] = useState('');
   const active = useRef<Promise<boolean> | null>(null);
   const dirty = useRef(false);
+  const key = 'deneme-shared-revision:v1:' + owner + ':' + (user?.uid ?? '');
+  const baseline = useRef({ key, revision: readBaseline(key) });
+  if (baseline.current.key !== key) baseline.current = { key, revision: readBaseline(key) };
   const latest = useRef(archive);
   latest.current = archive;
 
@@ -80,7 +93,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
         const saved = await replaceSharedSnapshot(user.uid, user.displayName || 'Öğretmen', local, localBranches, (completed, total) => {
           setProgress(Math.round((completed / total) * 100));
           setPhase(completed === total ? 'Firebase kaydı tamamlandı.' : `Firebase kayıtları gönderiliyor (${completed}/${total})`);
-        });
+        }, imported ? undefined : baseline.current.revision);
         if (auth.currentUser?.uid !== user.uid) return false;
         if (!saved) { setStatus('Yedekleme iptal edildi. Bulut değiştirilmedi.'); setPhase(''); return false; }
         if (imported) {
@@ -88,6 +101,8 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
           latest.current = source;
           onRestore(source);
         }
+        baseline.current.revision = saved.revision;
+        writeBaseline(baseline.current.key, saved.revision);
         dirty.current = source !== latest.current;
         setStatus('Deneme Analiz arşivi Firebase’e yedeklendi.');
         return true;
@@ -135,6 +150,8 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
         }
         updateBranchExams(() => result.branches, owner);
         onRestore(result.archive);
+        baseline.current.revision = result.revision;
+        writeBaseline(baseline.current.key, result.revision);
         dirty.current = false;
         setPhase('Buluttan geri yükleme tamamlandı.');
         setStatus('Son ortak Firebase yedeği geri yüklendi.');
