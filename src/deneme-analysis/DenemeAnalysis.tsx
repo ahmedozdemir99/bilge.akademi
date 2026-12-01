@@ -1,3 +1,4 @@
+import type { BranchExam } from './utils/branchHistory';
 import { ExamScanDialog } from './components/ExamScanDialog';
 import { BranchAnalysisView } from './components/BranchAnalysisView';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -30,7 +31,6 @@ import { SchoolWeaknessView } from './components/SchoolWeaknessView';
 import { UploadModal } from './components/UploadModal';
 import { useAcademy } from '../context/AcademyContext';
 import { useCloudBackup } from './hooks/useCloudBackup';
-import { mergeArchives } from './utils/cloudBackup';
 import { sampleBundles } from './utils/sampleArchive';
 import { repairMissingLgsScores } from './utils/scoreRepair';
 import './styles.css';
@@ -172,15 +172,17 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
   );
 
   const handleImportJson = useCallback(
-    (imported: ExamArchiveState) => {
-      changeArchive(mergeArchives(archive, imported));
-      setSelectedStudentId(null);
-      setBannerMessage({
-        type: 'info',
-        text: `Yedek mevcut arşivle birleştirildi (${imported.exams.length} deneme, ${imported.students.length} öğrenci).`,
-      });
+    async (imported: ExamArchiveState, branches?: BranchExam[]) => {
+      if (!user?.emailVerified) {
+        setBannerMessage({ type: 'error', text: 'JSON dosyasını ortak buluta yüklemek için önce doğrulanmış hesabınızla giriş yapın. Arşiv değiştirilmedi.' });
+        return;
+      }
+      if (await cloud.save({ archive: imported, branches })) {
+        setSelectedStudentId(null);
+        setBannerMessage({ type: 'info', text: `JSON yedeği cihazda ve ortak bulutta güncellendi (${imported.exams.length} deneme, ${imported.students.length} öğrenci).` });
+      }
     },
-    [archive, changeArchive]
+    [user, cloud.save]
   );
 
   const handleSelectStudent = (studentId: string) => {
@@ -328,6 +330,8 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
               onDeleteExam={handleDeleteExam}
               onRenameExam={handleRenameExam}
               onImportJson={handleImportJson}
+              owner={owner}
+              cloudBusy={cloud.busy}
               onLoadSample={loadSample}
             />
           </div>
