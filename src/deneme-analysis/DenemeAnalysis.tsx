@@ -1,3 +1,4 @@
+import { BranchAnalysisView } from './components/BranchAnalysisView';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FileUp,
@@ -33,7 +34,7 @@ import { sampleBundles } from './utils/sampleArchive';
 import { repairMissingLgsScores } from './utils/scoreRepair';
 import './styles.css';
 
-type NavTab = 'students' | 'leaderboard' | 'overview' | 'archive' | 'weaknesses';
+type NavTab = 'students' | 'leaderboard' | 'overview' | 'archive' | 'weaknesses' | 'branch';
 
 export default function DenemeAnalysis({ owner, demo = false }: { owner: string; demo?: boolean }) {
   const section = useRef<HTMLElement>(null);
@@ -188,6 +189,7 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
 
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
     { id: 'students', label: 'Öğrenci Kartları', icon: <Users className="h-4 w-4" /> },
+    { id: 'branch', label: 'Branş Analizi', icon: <Trophy className="h-4 w-4" /> },
     { id: 'leaderboard', label: 'Sıralama', icon: <Trophy className="h-4 w-4" /> },
     { id: 'overview', label: 'Genel Bakış', icon: <BarChart3 className="h-4 w-4" /> },
     { id: 'archive', label: 'Deneme Arşivi', icon: <FolderArchive className="h-4 w-4" /> },
@@ -273,6 +275,8 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
               onOpenUpload={() => setIsUploadOpen(true)}
             />
           </div>
+        ) : activeTab === 'branch' ? (
+          <BranchAnalysisView key={owner} owner={owner} />
         ) : activeTab === 'leaderboard' ? (
           <LeaderboardView
             state={archive}
