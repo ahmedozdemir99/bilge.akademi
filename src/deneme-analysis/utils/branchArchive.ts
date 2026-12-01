@@ -5,9 +5,9 @@ import { branchStudentId, type BranchExam } from './branchHistory';
 
 const archiveKey = 'deneme-analiz:branch-exams:v1';
 
-export function readBranchExams(): BranchExam[] {
+export function readBranchExams(owner?: string): BranchExam[] {
   try {
-    const saved: BranchExam[] = JSON.parse(localStorage.getItem(archiveKey) || '[]');
+    const saved: BranchExam[] = JSON.parse(localStorage.getItem(owner ? `${archiveKey}:${owner}` : archiveKey) || '[]');
     return Array.isArray(saved) ? saved.filter((exam) =>
       exam && typeof exam.id === 'string' && Object.hasOwn(SUBJECT_MAP, exam.subject) && Array.isArray(exam.results)) : [];
   } catch {
@@ -15,9 +15,9 @@ export function readBranchExams(): BranchExam[] {
   }
 }
 
-export function updateBranchExams(update: (exams: BranchExam[]) => BranchExam[]) {
-  const next = update(readBranchExams());
-  localStorage.setItem(archiveKey, JSON.stringify(next));
+export function updateBranchExams(update: (exams: BranchExam[]) => BranchExam[], owner?: string) {
+  const next = update(readBranchExams(owner));
+  localStorage.setItem(owner ? `${archiveKey}:${owner}` : archiveKey, JSON.stringify(next));
   return next;
 }
 
