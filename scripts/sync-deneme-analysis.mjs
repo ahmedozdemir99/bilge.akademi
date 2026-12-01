@@ -61,6 +61,8 @@ const academyOwned = new Set([
   'utils/pdfParser.ts',
   'utils/scanPdf.ts',
   'components/ExamScanDialog.tsx',
+  // Standalone branch view requires the deferred PDF parser API.
+  'components/BranchAnalysisView.tsx',
 ]);
 
 const temp = mkdtempSync(join(tmpdir(), 'deneme-merge-'));
