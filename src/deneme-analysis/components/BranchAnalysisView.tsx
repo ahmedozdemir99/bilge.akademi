@@ -13,8 +13,8 @@ import { parseBranchPdf } from '../utils/pdfParser';
 const field = 'mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const panel = 'min-w-0 [overflow-wrap:anywhere] rounded-xl border border-slate-200 bg-white p-4 sm:p-5';
 
-export function BranchAnalysisView() {
-  const [exams, setExams] = useState(readBranchExams);
+export function BranchAnalysisView({ owner }: { owner: string }) {
+  const [exams, setExams] = useState(() => readBranchExams(owner));
   const [examId, setExamId] = useState(() => exams[0]?.id ?? '');
   const [filter, setFilter] = useState<SubjectKey | 'all'>('all');
   const [subject, setSubject] = useState<SubjectKey>('matematik');
@@ -66,8 +66,8 @@ export function BranchAnalysisView() {
               : parseBranchExcel(source, options, file.name);
             const item: BranchExam = { id, name, date, subject, results: parsed };
             const result = await withUploadLock('branch', () => {
-              const imported = importBranchExam(readBranchExams(), item);
-              if (!imported.duplicate) updateBranchExams(() => imported.exams);
+              const imported = importBranchExam(readBranchExams(owner), item);
+              if (!imported.duplicate) updateBranchExams(() => imported.exams, owner);
               return imported;
             });
             setExams(result.exams);
@@ -141,7 +141,7 @@ export function BranchAnalysisView() {
           </label>}
         </div>
         <h2 className="mt-4 font-semibold text-slate-900">{SUBJECT_MAP[exam.subject].label} · {exam.name}</h2>
-        <BranchArchiveControls key={`archive:${exam.id}`} exam={exam} onChange={(next) => {
+        <BranchArchiveControls owner={owner} key={`archive:${exam.id}`} exam={exam} onChange={(next) => {
           setExams(next);
           const remaining = next.find((item) => item.id === exam.id);
           if (!remaining?.results.some((row) => row.classroom === classroom)) setClassroom('');
