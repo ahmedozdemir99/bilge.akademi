@@ -64,7 +64,7 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
     }
   }, [owner]);
 
-  const cloud = useCloudBackup(user, archive, persistAndSet);
+  const cloud = useCloudBackup(user, archive, persistAndSet, owner);
   const { markDirty } = cloud;
 
   const changeArchive = useCallback((next: ExamArchiveState) => {
