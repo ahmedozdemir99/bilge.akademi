@@ -1,3 +1,5 @@
+import { mergeBranchBackup, readBranchBackup } from './branchArchive';
+import type { BranchExam } from './branchHistory';
 import {
   collection,
   doc,
@@ -481,4 +483,24 @@ export function mergeArchives(preferred: ExamArchiveState, fallback: ExamArchive
     exams: [...exams.values()].sort((a, b) => a.examOrder - b.examOrder || a.examDate.localeCompare(b.examDate)),
     students: [...students.values()],
   };
+}
+
+export async function syncSharedBranches(uid: string, local: BranchExam[], write: boolean): Promise<BranchExam[]> {
+  requireOwner(uid);
+  const root = collection(db, 'denemeArchives', SHARED_ARCHIVE, 'branches');
+  if (write) for (const exam of local) {
+    const ref = doc(root, sanitizeFirestoreId(exam.id, 'branch'));
+    await runTransaction(db, async (tx) => {
+      requireOwner(uid);
+      const snap = await tx.get(ref);
+      const previous = snap.exists() ? readBranchBackup([snap.data().exam]) : [];
+      const merged = mergeBranchBackup(previous, [exam]).exams[0];
+      const data = { id: ref.id, ownerId: SHARED_ARCHIVE, exam: stripUndefinedDeep(merged), updatedAt: serverTimestamp() };
+      if (snap.exists()) tx.update(ref, data);
+      else tx.set(ref, { ...data, createdAt: serverTimestamp() });
+    });
+  }
+  const snapshot = await getDocs(root);
+  requireOwner(uid);
+  return mergeBranchBackup(local, readBranchBackup(snapshot.docs.map(d => d.data().exam))).exams;
 }
