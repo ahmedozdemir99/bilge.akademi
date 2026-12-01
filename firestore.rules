@@ -357,7 +357,7 @@ service cloud.firestore {
         incoming().lastBackupAt == request.time && incoming().updatedAt == request.time;
       match /{recordType}/{recordId} {
         function isArchiveRecord() {
-          return recordType in ['exams', 'students'] && canAccessDenemeArchive(userId);
+          return recordType in ['exams', 'students', 'branches'] && canAccessDenemeArchive(userId);
         }
         function isValidArchiveWrite() {
           return isArchiveRecord() && isValidId(recordId) &&
