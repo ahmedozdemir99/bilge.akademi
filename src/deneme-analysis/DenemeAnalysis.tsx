@@ -340,8 +340,8 @@ export default function DenemeAnalysis({ owner, demo = false }: { owner: string;
         by_ahmedozdemir
       </footer>
 
+      <ExamScanDialog open={scanOpen} onClose={() => setScanOpen(false)} />
       {isUploadOpen && (
-        <ExamScanDialog open={scanOpen} onClose={() => setScanOpen(false)} />
         <UploadModal
           isOpen
           onClose={() => setIsUploadOpen(false)}
