@@ -47,6 +47,18 @@ function sourceFile(revision, path) {
   return git('show', revision + ':' + path);
 }
 
+// Embedded integration owns these files. Do not import standalone storage,
+ // authentication, or UI changes into the academy without manual review.
+const academyOwned = new Set([
+  'DenemeAnalysis.tsx',
+  'components/ExamArchiveView.tsx',
+  'components/LeaderboardView.tsx',
+  'components/StudentCardsView.tsx',
+  'components/UploadModal.tsx',
+  'utils/excelHandler.ts',
+  'utils/storage.ts',
+]);
+
 const temp = mkdtempSync(join(tmpdir(), 'deneme-merge-'));
 const changes = [];
 const conflicts = [];
@@ -55,6 +67,10 @@ try {
   for (const path of paths) {
     const relative = embeddedPath(path);
     if (!relative) continue;
+    if (academyOwned.has(relative)) {
+      console.log('Preserving academy-owned file; upstream changes require manual port: ' + relative);
+      continue;
+    }
     const file = join(destination, relative);
     const current = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
     const before = sourceFile(previous, path);
