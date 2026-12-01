@@ -1,3 +1,4 @@
+import type { BranchExam } from '../utils/branchHistory';
 import { readBranchExams, updateBranchExams } from '../utils/branchArchive';
 import { useCallback, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
@@ -52,16 +53,16 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
   const latest = useRef(archive);
   latest.current = archive;
 
-  const save = useCallback((): Promise<boolean> => {
-    if (active.current) return active.current;
+  const save = useCallback((imported?: { archive: ExamArchiveState; branches?: BranchExam[] }): Promise<boolean> => {
+    if (active.current) return Promise.resolve(false);
     if (!user?.emailVerified || auth.currentUser?.uid !== user.uid) {
       setError('Firebase yedeği için doğrulanmış hesabınızla giriş yapın.');
       return Promise.resolve(false);
     }
-    const source = latest.current;
+    const source = imported?.archive ?? latest.current;
     const local = actualRecords(source);
-    const localBranches = readBranchExams(owner);
-    if (local.exams.length === 0 && localBranches.length === 0) {
+    const localBranches = imported ? imported.branches : readBranchExams(owner);
+    if (local.exams.length === 0 && localBranches?.length === 0) {
       dirty.current = false;
       setError('');
       setStatus('Boş arşiv buluta yazılmaz; ortak bulut yedeği korunuyor.');
@@ -82,6 +83,11 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
         });
         if (auth.currentUser?.uid !== user.uid) return false;
         if (!saved) { setStatus('Yedekleme iptal edildi. Bulut değiştirilmedi.'); setPhase(''); return false; }
+        if (imported) {
+          updateBranchExams(() => saved.branches, owner);
+          latest.current = source;
+          onRestore(source);
+        }
         dirty.current = source !== latest.current;
         setStatus('Deneme Analiz arşivi Firebase’e yedeklendi.');
         return true;
@@ -100,7 +106,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     });
     active.current = task;
     return task;
-  }, [user, owner]);
+  }, [user, owner, onRestore]);
 
   const restore = useCallback(async () => {
     if (active.current) return;
