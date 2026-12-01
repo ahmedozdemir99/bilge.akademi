@@ -1,8 +1,9 @@
+import { readBranchExams, updateBranchExams, mergeBranchBackup } from '../utils/branchArchive';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import type { ExamArchiveState } from '../types/exam';
-import { loadArchiveFromCloud, mergeArchives, syncArchiveToCloud } from '../utils/cloudBackup';
+import { loadArchiveFromCloud, mergeArchives, syncArchiveToCloud, syncSharedBranches } from '../utils/cloudBackup';
 
 function actualRecords(archive: ExamArchiveState): ExamArchiveState {
   const exams = archive.exams.filter((exam) => !exam.id.startsWith('bilge-ornek-'));
@@ -39,7 +40,7 @@ function errorText(issue: unknown) {
   }
 }
 
-export function useCloudBackup(user: User | null, archive: ExamArchiveState, onRestore: (archive: ExamArchiveState) => void) {
+export function useCloudBackup(user: User | null, archive: ExamArchiveState, onRestore: (archive: ExamArchiveState) => void, owner: string) {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,7 +60,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     }
     const source = latest.current;
     const local = actualRecords(source);
-    if (local.exams.length === 0) {
+    if (local.exams.length === 0 && readBranchExams(owner).length === 0) {
       dirty.current = false;
       setError('');
       setStatus('Yedeklenecek deneme bulunamadı.');
@@ -83,6 +84,9 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
             setPhase(completed === total ? 'Firebase kaydı tamamlandı.' : `Firebase kayıtları gönderiliyor (${completed}/${total})`);
           },
         });
+        const branches = await syncSharedBranches(user.uid, readBranchExams(owner), true);
+        if (auth.currentUser?.uid !== user.uid) return false;
+        updateBranchExams(current => mergeBranchBackup(current, branches).exams, owner);
         dirty.current = source !== latest.current;
         setStatus('Deneme Analiz arşivi Firebase’e yedeklendi.');
         return true;
@@ -104,7 +108,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
       if (saved && dirty.current && latest.current !== source && auth.currentUser?.uid === user.uid) return save();
       return saved;
     });
-  }, [user]);
+  }, [user, owner]);
 
   const restore = useCallback(async () => {
     if (active.current) return;
@@ -123,7 +127,10 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
       try {
         const result = await loadArchiveFromCloud(user.uid);
         if (auth.currentUser?.uid !== user.uid) return false;
-        if (!result.exists || !result.archive.exams.length) {
+        const branches = await syncSharedBranches(user.uid, readBranchExams(owner), false);
+        if (auth.currentUser?.uid !== user.uid) return false;
+        updateBranchExams(current => mergeBranchBackup(current, branches).exams, owner);
+        if (!result.exists && !branches.length) {
           setStatus('Firebase’de Deneme Analiz yedeği bulunamadı.');
           return true;
         }
@@ -145,7 +152,7 @@ export function useCloudBackup(user: User | null, archive: ExamArchiveState, onR
     });
     active.current = task;
     await task;
-  }, [onRestore, user]);
+  }, [onRestore, user, owner]);
 
   useEffect(() => {
     if (!user?.emailVerified || !dirty.current) return;
