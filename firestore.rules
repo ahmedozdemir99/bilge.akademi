@@ -333,7 +333,10 @@ service cloud.firestore {
 
     // Deneme Analizi backup: isolated from /users profile validation.
     function canAccessDenemeArchive(userId) {
-      return isVerifiedUser() && (isOwner(userId) || userId == 'bilge_ortak_arsiv');
+      return isVerifiedUser() && (
+        (userId != 'bilge_ortak_arsiv' && isOwner(userId)) ||
+        (userId == 'bilge_ortak_arsiv' && request.auth.token.firebase.sign_in_provider == 'google.com')
+      );
     }
 
     match /denemeArchives/{userId} {
@@ -341,7 +344,8 @@ service cloud.firestore {
       allow list, delete: if false;
       allow create: if canAccessDenemeArchive(userId) &&
         incoming().keys().hasAll(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt', 'revisionId']) &&
+        (!('revisionId' in incoming()) || (incoming().revisionId is string && incoming().revisionId.size() >= 1 && incoming().revisionId.size() <= 256)) &&
         incoming().ownerId == userId && incoming().displayName is string &&
         incoming().examCount is int && incoming().examCount >= 0 && incoming().examCount <= 500 &&
         incoming().studentCount is int && incoming().studentCount >= 0 && incoming().studentCount <= 5000 &&
@@ -350,7 +354,8 @@ service cloud.firestore {
       allow update: if canAccessDenemeArchive(userId) &&
         existing().ownerId == userId && incoming().ownerId == userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().keys().hasOnly(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'displayName', 'examCount', 'studentCount', 'lastBackupAt', 'createdAt', 'updatedAt', 'revisionId']) &&
+        (!('revisionId' in incoming()) || (incoming().revisionId is string && incoming().revisionId.size() >= 1 && incoming().revisionId.size() <= 256)) &&
         incoming().displayName is string &&
         incoming().examCount is int && incoming().examCount >= 0 && incoming().examCount <= 500 &&
         incoming().studentCount is int && incoming().studentCount >= 0 && incoming().studentCount <= 5000 &&
@@ -374,6 +379,38 @@ service cloud.firestore {
           isValidId(recordId) && existing().ownerId == userId && existing().id == recordId &&
           getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.updatedAt == request.time &&
           getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.lastBackupAt == request.time;
+      }
+      // Five rolling history slots, written atomically with the shared root.
+      match /versions/{slot} {
+        function sharedHistoryAccess() {
+          return userId == 'bilge_ortak_arsiv' && canAccessDenemeArchive(userId);
+        }
+        function validSlot() {
+          return slot in ['0', '1', '2', '3', '4'];
+        }
+        function sharedRootCommitted() {
+          return getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.updatedAt == request.time &&
+            getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.lastBackupAt == request.time;
+        }
+        allow get, list: if sharedHistoryAccess();
+        allow create, update: if sharedHistoryAccess() && validSlot() && sharedRootCommitted() &&
+          incoming().keys().hasAll(['slot', 'revision', 'savedAt', 'teacher', 'examCount', 'studentCount', 'branchCount', 'chunkCount']) &&
+          incoming().keys().hasOnly(['slot', 'revision', 'savedAt', 'teacher', 'examCount', 'studentCount', 'branchCount', 'chunkCount']) &&
+          incoming().slot == slot && incoming().revision is string && incoming().savedAt is number &&
+          incoming().teacher is string && incoming().examCount is int && incoming().studentCount is int &&
+          incoming().branchCount is int && incoming().chunkCount is int &&
+          incoming().chunkCount >= 1 && incoming().chunkCount <= 40;
+        match /chunks/{chunkId} {
+          allow get: if sharedHistoryAccess() && validSlot();
+          allow create, update: if sharedHistoryAccess() && validSlot() && sharedRootCommitted() &&
+            chunkId.matches('^([0-9]|[1-3][0-9])$') &&
+            incoming().keys().hasAll(['revision', 'content']) &&
+            incoming().keys().hasOnly(['revision', 'content']) &&
+            incoming().revision is string && incoming().content is string &&
+            incoming().content.size() <= 400000;
+          allow delete: if sharedHistoryAccess() && validSlot() && sharedRootCommitted() &&
+            chunkId.matches('^([0-9]|[1-3][0-9])$');
+        }
       }
     }
 
