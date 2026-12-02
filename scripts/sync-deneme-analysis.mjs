@@ -28,8 +28,11 @@ git('merge-base', '--is-ancestor', previous, next);
 const standaloneFiles = new Set([
   'components/CloudBackupControl.tsx',
   'components/PWAInstallButton.tsx',
+  'components/StudentAccessControl.tsx',
+  'components/StudentProgressView.tsx',
   'hooks/useCloudBackup.ts',
   'utils/cloudBackup.ts',
+  'utils/studentAccess.ts',
 ]);
 
 function embeddedPath(path) {
