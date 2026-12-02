@@ -8,6 +8,7 @@ if (!sourceDirectory) throw new Error('Usage: node scripts/sync-deneme-analysis.
 
 const destination = 'src/deneme-analysis';
 const revisionFile = join(destination, 'upstream-revision.txt');
+const manualReviewFile = join(destination, 'upstream-manual-review.txt');
 const upstream = resolve(sourceDirectory);
 const git = (...args) => execFileSync('git', ['-C', upstream, ...args], {
   encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
@@ -32,7 +33,6 @@ const standaloneFiles = new Set([
 ]);
 
 function embeddedPath(path) {
-  if (path === 'src/App.tsx') return 'DenemeAnalysis.tsx';
   const relative = path.slice('src/'.length);
   if (/^src\/(components|hooks|types|utils)\/(?:[\w-]+\/)*[\w.-]+\.(ts|tsx|css)$/.test(path) &&
       !standaloneFiles.has(relative)) return relative;
@@ -48,9 +48,8 @@ function sourceFile(revision, path) {
 }
 
 // Embedded integration owns these files. Do not import standalone storage,
- // authentication, or UI changes into the academy without manual review.
+// authentication, or UI changes into the academy without manual review.
 const academyOwned = new Set([
-  'DenemeAnalysis.tsx',
   'components/ExamArchiveView.tsx',
   'components/LeaderboardView.tsx',
   'components/StudentCardsView.tsx',
@@ -69,21 +68,32 @@ const academyOwned = new Set([
 const temp = mkdtempSync(join(tmpdir(), 'deneme-merge-'));
 const changes = [];
 const conflicts = [];
+const manualReview = new Map(
+  (existsSync(manualReviewFile) ? readFileSync(manualReviewFile, 'utf8') : '')
+    .split('\n').filter(Boolean).map(line => line.split('\t')),
+);
+let manualReviewChanged = false;
 try {
   const paths = git('diff', '--no-renames', '--name-only', '-z', previous, next, '--', 'src').split('\0').filter(Boolean);
   for (const path of paths) {
     const relative = embeddedPath(path);
     if (!relative) continue;
-    if (academyOwned.has(relative)) {
-      console.log('Preserving academy-owned file; upstream changes require manual port: ' + relative);
-      continue;
-    }
     const file = join(destination, relative);
     const current = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-    const before = sourceFile(previous, path);
     const after = sourceFile(next, path);
 
+    if (academyOwned.has(relative)) {
+      if (current === after) {
+        if (manualReview.delete(relative)) manualReviewChanged = true;
+      } else {
+        manualReview.set(relative, next);
+        manualReviewChanged = true;
+        console.log('Preserving academy-owned file; upstream changes require manual review: ' + relative);
+      }
+      continue;
+    }
     if (current === after) continue;
+    const before = sourceFile(previous, path);
     if (current === before) {
       changes.push({ file, content: after });
       continue;
@@ -117,6 +127,10 @@ try {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, content);
     }
+  }
+  if (manualReviewChanged) {
+    const entries = [...manualReview].sort(([left], [right]) => left.localeCompare(right));
+    writeFileSync(manualReviewFile, entries.map(([path, revision]) => path + '\t' + revision + '\n').join(''));
   }
   writeFileSync(revisionFile, next + '\n');
   console.log(`Deneme Analizi ${previous.slice(0, 7)} → ${next.slice(0, 7)} (${changes.length} files).`);

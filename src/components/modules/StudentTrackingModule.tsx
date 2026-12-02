@@ -1,7 +1,7 @@
 import { CloudDataNotice } from '../ui/CloudDataNotice';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadArchiveState } from '../../deneme-analysis/utils/storage';
-import { SUBJECT_LIST } from '../../deneme-analysis/types/exam';
+import { buildAnalysisState } from '../../deneme-analysis/utils/analytics';
+import { SUBJECT_LIST, type ExamArchiveState } from '../../deneme-analysis/types/exam';
 import {
   AlertCircle,
   Bot,
@@ -130,8 +130,36 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [examTypeFilter, setExamTypeFilter] = useState<'all' | ExamType>('all');
   const [analyticsClassId, setAnalyticsClassId] = useState<string>('all');
-  const [archiveReport, setArchiveReport] = useState(() => loadArchiveState(user?.uid ?? 'demo'));
+  const [archiveReportResult, setArchiveReportResult] = useState<{
+    uid: string;
+    refresh: number;
+    archive: ExamArchiveState | null;
+    error: boolean;
+  } | null>(null);
+  const [archiveRefresh, setArchiveRefresh] = useState(0);
   const [archiveClassFilter, setArchiveClassFilter] = useState('all');
+  const archiveUid = user?.emailVerified && user.providerData.some(provider => provider.providerId === 'google.com')
+    ? user.uid : null;
+  const showArchiveReport = recordsReady && workspaceView === 'teacher' && activeTab === 'analytics';
+  const currentArchiveResult = showArchiveReport && archiveReportResult?.uid === archiveUid &&
+    archiveReportResult.refresh === archiveRefresh ? archiveReportResult : null;
+  const archiveReport = currentArchiveResult?.archive;
+  const archiveLoading = showArchiveReport && archiveUid !== null && !currentArchiveResult;
+
+  useEffect(() => {
+    if (!showArchiveReport || !archiveUid) return;
+    const uid = archiveUid;
+    let active = true;
+    import('../../deneme-analysis/utils/cloudBackup')
+      .then(({ readSharedSnapshot }) => readSharedSnapshot(uid))
+      .then(({ archive }) => {
+        if (active) setArchiveReportResult({ uid, refresh: archiveRefresh, archive: buildAnalysisState(archive), error: false });
+      })
+      .catch(() => {
+        if (active) setArchiveReportResult({ uid, refresh: archiveRefresh, archive: null, error: true });
+      });
+    return () => { active = false; };
+  }, [showArchiveReport, archiveUid, archiveRefresh]);
   const [subjectChartType, setSubjectChartType] = useState<'bar' | 'line' | 'area' | 'pie'>('bar');
   const [examChartType, setExamChartType] = useState<'bar' | 'line' | 'area' | 'pie'>('line');
   const [trialView, setTrialView] = useState<'archive' | 'import'>(initialImport ? 'import' : 'archive');
@@ -1132,10 +1160,11 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold">Deneme Arşivi Başarı Analizi</h2>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Deneme Analizi bölümüne yüklenen gerçek sonuçlardan oluşturulur.</p>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Deneme Analiz’in ortak bulut arşivindeki sonuçları gösterir.</p>
               </div>
-              <button type="button" onClick={() => { setArchiveReport(loadArchiveState(user?.uid ?? 'demo')); setArchiveClassFilter('all'); }}
-                className="min-h-10 rounded-lg border border-slate-300 px-4 text-sm font-medium dark:border-slate-700">Verileri Yenile</button>
+              <button type="button" disabled={!archiveUid || archiveLoading}
+                onClick={() => { setArchiveRefresh(value => value + 1); setArchiveClassFilter('all'); }}
+                className="min-h-10 rounded-lg border border-slate-300 px-4 text-sm font-medium disabled:opacity-50 dark:border-slate-700">Verileri Yenile</button>
             </div>
             <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">Deneme sınıfı:
               <select value={archiveClassFilter} onChange={(event) => setArchiveClassFilter(event.target.value)}
@@ -1167,7 +1196,15 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
               <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead><tr className="border-b"><th className="py-2">Deneme</th><th>Sonuç</th><th>Ort. Net</th><th>Ort. LGS</th></tr></thead><tbody>{archivedExamStats.map((item)=><tr key={item.id} className="border-b border-slate-100 dark:border-slate-800"><td className="py-2 pr-3">{item.name}</td><td>{item.count}</td><td>{item.averageNet}</td><td>{item.averageLgs}</td></tr>)}</tbody></table></div>
               <h3 className="mt-5 font-semibold">Verisi Bulunan Sınıflar</h3>
               <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[440px] text-left text-sm"><thead><tr className="border-b"><th className="py-2">Sınıf</th><th>Öğrenci</th><th>Sonuç</th><th>Ort. Net</th></tr></thead><tbody>{archivedClassStats.filter((item)=>archiveClassFilter==='all'||item.name===archiveClassFilter).map((item)=><tr key={item.name} className="border-b border-slate-100 dark:border-slate-800"><td className="py-2">{item.name}</td><td>{item.studentCount}</td><td>{item.count}</td><td>{item.averageNet}</td></tr>)}</tbody></table></div>
-            </> : <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">Deneme Analizi arşivinde bu kapsamda sonuç bulunmuyor. Deneme yükledikten sonra Verileri Yenile'ye basın.</p>}
+            </> : currentArchiveResult?.error ? (
+              <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">Ortak arşiv okunamadı. Yeniden denemek için Verileri Yenile’ye basın.</p>
+            ) : (
+              <p role="status" className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                {!archiveUid ? 'Ortak arşivi görmek için Google hesabınızla giriş yapın.'
+                  : archiveLoading ? 'Ortak arşiv okunuyor…'
+                    : 'Ortak arşivde bu kapsamda tamamlanmış deneme sonucu bulunmuyor.'}
+              </p>
+            )}
           </section>
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 no-print">
             <div className="flex items-center gap-3">

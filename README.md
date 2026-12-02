@@ -101,9 +101,9 @@ npx tsx src/utils/modules.test.ts
 
 ## Deneme Analizi güncellemeleri
 
-GitHub Actions, `ahmedozdemir99/Deneme.analiz` deposunun `main` dalını saatte bir kontrol eder. Bilge Akademi’deki kaynak sürüm `src/deneme-analysis/upstream-revision.txt` dosyasında kayıtlıdır. İş akışını GitHub Actions’taki **Sync Deneme Analizi** ekranından elle de başlatabilirsiniz.
+GitHub Actions, `ahmedozdemir99/Deneme.analiz` deposunun `main` dalını saatte bir kontrol eder. Kontrol edilen son kaynak sürüm `src/deneme-analysis/upstream-revision.txt` dosyasındadır. Bilge Akademi’ye özel tutulduğu için otomatik aktarılmayan değişiklikler, kendi kaynak revizyonlarıyla birlikte `src/deneme-analysis/upstream-manual-review.txt` dosyasına kaydedilir. İş akışını GitHub Actions’taki **Sync Deneme Analizi** ekranından elle de başlatabilirsiniz.
 
-Ortak ekran, tür ve yardımcı kodlar yeni sürümle birleştirilir. Bilge Akademi kendi Firebase bağlantısını, yedekleme akışını ve uygulama ayarlarını kullanır. Çakışma, tür hatası veya derleme hatası olursa iş akışı durur ve Cloudflare Pages’in yayındaki sürümü çalışmaya devam eder. Çakışan dosyalar iş akışının çıktısında görünür.
+Ortak ekran, tür ve yardımcı kodlar yeni sürümle birleştirilir. Bilge Akademi kendi Firebase bağlantısını, yedekleme akışını ve uygulama ayarlarını kullanır. Başarı analizi ekranı Deneme Analiz’in ortak arşivini salt okunur açar. Çakışma, tür hatası veya derleme hatası olursa iş akışı durur ve Cloudflare Pages’in yayındaki sürümü çalışmaya devam eder. Çakışan dosyalar iş akışının çıktısında görünür.
 
 ## Cloudflare Pages Yayınlama Rehberi
 
@@ -112,13 +112,14 @@ Bu proje hem Node.js/Express (`server.ts`) hem de **Cloudflare Pages Functions (
 | Ayar | Değer |
 | --- | --- |
 | GitHub deposu | `ahmedozdemir99/bilge.akademi` |
-| Production branch | `cloudflare-pages` |
+| Production branch | `main` |
 | Framework preset | `None` |
 | Build command | `bun install --frozen-lockfile && npm run build:pages` |
 | Build output directory | `dist` |
 | Root directory | Boş bırakın (depo kökü) |
 | Build değişkenleri | `NODE_VERSION=24`, `BUN_VERSION=1.4.5`, `SKIP_DEPENDENCY_INSTALL=true` |
 
+- **Mevcut yayınlar:** Pages üretim dalı eski `cloudflare-pages` dalına bağlıysa GitHub Actions’ın `main` güncellemeleri o yayına ulaşmaz. Cloudflare Pages’te üretim dalını `main` olarak seçin.
 - **Yapay zekâ ve seslendirme:** Pages projesinin **Settings → Variables and Secrets** bölümünde `GEMINI_API_KEY` değerini şifreli bir gizli değişken olarak ekleyin. Önizlemede de kullanacaksanız Preview ortamında ayrıca tanımlayın. Değişkeni kaydettikten sonra dağıtımı yeniden başlatın.
 - **Google ile giriş:** Firebase Console → **Authentication → Settings → Authorized domains** listesine yayının alan adını ekleyin. Önizlemede giriş yapacaksanız kullandığınız önizleme alan adını da ekleyin.
 - **Telefona kurulum:** Yayın adresini Android’de Chrome ile açıp menüden **Uygulamayı yükle** veya **Ana ekrana ekle** seçeneğini kullanın. iPhone’da Safari’nin **Paylaş → Ana Ekrana Ekle** seçeneğini kullanın.
