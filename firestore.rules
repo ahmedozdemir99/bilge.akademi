@@ -331,14 +331,54 @@ service cloud.firestore {
       }
     }
 
-    // Deneme Analizi backup: isolated from /users profile validation.
-    function canAccessDenemeArchive(userId) {
-      return isVerifiedUser() && (
-        (userId != 'bilge_ortak_arsiv' && isOwner(userId)) ||
-        (userId == 'bilge_ortak_arsiv' && request.auth.token.firebase.sign_in_provider == 'google.com')
+    function isDenemeGoogleUser() {
+      return isVerifiedUser() && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isDenemeTeacher() {
+      return isDenemeGoogleUser() && (
+        isApprovedTeacher() ||
+        exists(/databases/$(database)/documents/denemeLegacyTeachers/$(request.auth.uid))
       );
     }
 
+    // Seed with verified existing Deneme teacher UIDs before deploying these rules.
+    // Academy teacher approvals continue to be managed through Academy profiles.
+    match /denemeLegacyTeachers/{uid} {
+      allow get: if isDenemeGoogleUser() && (isOwner(uid) || isAdmin());
+    }
+
+    match /denemeStudentLinks/{uid} {
+      allow get: if isDenemeGoogleUser() && (isOwner(uid) || isAdmin());
+      function isValidLink() {
+        return isDenemeGoogleUser() && isAdmin() && isValidId(uid) &&
+        incoming().keys().hasAll(['studentId', 'studentNumber', 'studentName']) &&
+        incoming().keys().hasOnly(['studentId', 'studentNumber', 'studentName']) &&
+        isValidId(incoming().studentId) && matchesDenemeStudent(incoming());
+      }
+      allow create: if isValidLink();
+      allow update: if isValidLink() && incoming().studentId == existing().studentId;
+      allow delete: if isDenemeGoogleUser() && isAdmin();
+    }
+
+    function matchesDenemeStudent(link) {
+      let student = get(/databases/$(database)/documents/denemeArchives/bilge_ortak_arsiv/students/$(link.studentId)).data;
+      return student.ownerId == 'bilge_ortak_arsiv' && student.id == link.studentId &&
+        student.numara == link.studentNumber && student.name == link.studentName;
+    }
+
+    function mayReadDenemeStudent(recordId) {
+      let link = get(/databases/$(database)/documents/denemeStudentLinks/$(request.auth.uid)).data;
+      return link.studentId == recordId && existing().id == recordId &&
+        existing().ownerId == 'bilge_ortak_arsiv' &&
+        existing().numara == link.studentNumber && existing().name == link.studentName;
+    }
+
+    function canAccessDenemeArchive(userId) {
+      return userId == 'bilge_ortak_arsiv' ? isDenemeTeacher() : isVerifiedUser() && isOwner(userId);
+    }
+
+    // Deneme Analizi backup: isolated from /users profile validation.
     match /denemeArchives/{userId} {
       allow get: if canAccessDenemeArchive(userId);
       allow list, delete: if false;
@@ -370,7 +410,10 @@ service cloud.firestore {
             incoming().updatedAt == request.time;
         }
 
-        allow get, list: if isArchiveRecord();
+        allow get: if isArchiveRecord() ||
+          (userId == 'bilge_ortak_arsiv' && recordType == 'students' &&
+            isDenemeGoogleUser() && mayReadDenemeStudent(recordId));
+        allow list: if isArchiveRecord();
         allow create: if isValidArchiveWrite() && incoming().createdAt == request.time;
         allow update: if isValidArchiveWrite() && incoming().createdAt == existing().createdAt;
         // Remove obsolete shared records only together with a new root backup commit.
