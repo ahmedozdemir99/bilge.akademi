@@ -335,6 +335,16 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
+    // Only Firebase administrators can activate the migration with a console or Admin SDK write.
+    match /denemeAccessConfig/studentPortal {
+      allow get: if isDenemeGoogleUser();
+    }
+
+    function denemeStudentPortalEnabled() {
+      let config = /databases/$(database)/documents/denemeAccessConfig/studentPortal;
+      return exists(config) && get(config).data.get('enabled', false) == true;
+    }
+
     function isDenemeTeacher() {
       return isDenemeGoogleUser() && (
         isApprovedTeacher() ||
@@ -375,7 +385,9 @@ service cloud.firestore {
     }
 
     function canAccessDenemeArchive(userId) {
-      return userId == 'bilge_ortak_arsiv' ? isDenemeTeacher() : isVerifiedUser() && isOwner(userId);
+      return userId == 'bilge_ortak_arsiv'
+        ? isDenemeGoogleUser() && (!denemeStudentPortalEnabled() || isDenemeTeacher())
+        : isVerifiedUser() && isOwner(userId);
     }
 
     // Deneme Analizi backup: isolated from /users profile validation.
@@ -412,7 +424,7 @@ service cloud.firestore {
 
         allow get: if isArchiveRecord() ||
           (userId == 'bilge_ortak_arsiv' && recordType == 'students' &&
-            isDenemeGoogleUser() && mayReadDenemeStudent(recordId));
+            isDenemeGoogleUser() && denemeStudentPortalEnabled() && mayReadDenemeStudent(recordId));
         allow list: if isArchiveRecord();
         allow create: if isValidArchiveWrite() && incoming().createdAt == request.time;
         allow update: if isValidArchiveWrite() && incoming().createdAt == existing().createdAt;
