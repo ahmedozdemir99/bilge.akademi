@@ -294,7 +294,7 @@ service cloud.firestore {
         isValidUserProfile(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (incoming().role == 'student' || isAdmin());
+        (incoming().role == 'student' || isAdmin() || isDenemeImportClaim(userId, incoming().role));
       allow update: if isVerifiedUser() &&
         isValidId(userId) &&
         isValidUserProfile(incoming(), userId) &&
@@ -304,7 +304,9 @@ service cloud.firestore {
           isAdmin() ||
           (isOwner(userId) &&
             incoming().role == existing().role &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'schoolName', 'branch', 'updatedAt']))
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'schoolName', 'branch', 'updatedAt'])) ||
+          (existing().role != 'admin' && isDenemeImportClaim(userId, incoming().role) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
         );
       allow delete: if isAdmin() && isValidId(userId);
 
@@ -335,6 +337,61 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
+    function ownDenemeImportPath() {
+      let email = request.auth.token.email.lower();
+      return /databases/$(database)/documents/denemeAccountImports/$(email);
+    }
+
+    function isDenemeImportClaim(uid, role) {
+      return isDenemeGoogleUser() && isOwner(uid) && !isAdmin() && role in ['student', 'teacher'] &&
+        get(ownDenemeImportPath()).data.role == role && !existsAfter(ownDenemeImportPath());
+    }
+
+    function isDenemeImportedStudentLink(uid) {
+      let pending = get(ownDenemeImportPath()).data;
+      return isDenemeImportClaim(uid, 'student') &&
+        incoming().studentId == pending.studentId &&
+        incoming().studentNumber == pending.studentNumber && incoming().studentName == pending.studentName;
+    }
+
+    match /denemeHiddenApprovalAccounts/{uid} {
+      allow get, list: if isDenemeGoogleUser() && isBootstrappedAdmin();
+      allow create, update: if isDenemeGoogleUser() && isBootstrappedAdmin() && isValidId(uid) &&
+        incoming().keys().hasOnly(['hiddenAt']) && incoming().hiddenAt == request.time;
+    }
+
+    match /denemeAccountImports/{email} {
+      function isImportManager() {
+        return isDenemeGoogleUser() && isBootstrappedAdmin();
+      }
+
+      function isImportRecipient() {
+        return isDenemeGoogleUser() && request.auth.token.email.lower() == email;
+      }
+
+      function appliedImport() {
+        let profile = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        return profile.role == existing().role && (existing().role == 'teacher' || appliedStudentLink());
+      }
+
+      function appliedStudentLink() {
+        let link = getAfter(/databases/$(database)/documents/denemeStudentLinks/$(request.auth.uid)).data;
+        return link.studentId == existing().studentId &&
+          link.studentNumber == existing().studentNumber && link.studentName == existing().studentName;
+      }
+
+      allow get: if isImportManager() || isImportRecipient();
+      allow list: if isImportManager();
+      allow create, update: if isImportManager() &&
+        email.size() <= 160 && email == email.lower() && email.matches('^[^ @/]+@[^ @/]+[.][^ @/]+$') &&
+        incoming().updatedAt == request.time && (
+          (incoming().role == 'teacher' && incoming().keys().hasOnly(['role', 'updatedAt'])) ||
+          (incoming().role == 'student' && incoming().keys().hasOnly(['role', 'studentId', 'studentNumber', 'studentName', 'updatedAt']) &&
+            isValidId(incoming().studentId) && matchesDenemeStudent(incoming()))
+        );
+      allow delete: if isImportManager() || (isImportRecipient() && appliedImport());
+    }
+
     // Only Firebase administrators can activate the migration with a console or Admin SDK write.
     match /denemeAccessConfig/studentPortal {
       allow get: if isDenemeGoogleUser();
@@ -361,13 +418,15 @@ service cloud.firestore {
     match /denemeStudentLinks/{uid} {
       allow get: if isDenemeGoogleUser() && (isOwner(uid) || isAdmin());
       function isValidLink() {
-        return isDenemeGoogleUser() && isAdmin() && isValidId(uid) &&
+        return isDenemeGoogleUser() && isValidId(uid) &&
         incoming().keys().hasAll(['studentId', 'studentNumber', 'studentName']) &&
         incoming().keys().hasOnly(['studentId', 'studentNumber', 'studentName']) &&
         isValidId(incoming().studentId) && matchesDenemeStudent(incoming());
       }
-      allow create: if isValidLink();
-      allow update: if isValidLink() && incoming().studentId == existing().studentId;
+      allow create: if isValidLink() && (isAdmin() || isDenemeImportedStudentLink(uid));
+      allow update: if isValidLink() && (
+        (isAdmin() && incoming().studentId == existing().studentId) || isDenemeImportedStudentLink(uid)
+      );
       allow delete: if isDenemeGoogleUser() && isAdmin();
     }
 
