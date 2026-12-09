@@ -9,6 +9,8 @@ import {
 import { useAcademy } from '../../context/AcademyContext';
 import { auth } from '../../lib/firebase';
 
+import { loginEntries, type LoginEntry } from './AcademyEntry';
+
 type SignInMode = 'login' | 'register' | 'reset';
 
 const titles: Record<SignInMode, string> = {
@@ -25,8 +27,9 @@ const messages: Record<string, string> = {
   'auth/weak-password': 'Daha güçlü bir parola seçin.',
 };
 
-export function SignInDialog() {
+export function SignInDialog({ entry }: { entry?: LoginEntry } = {}) {
   const { signInOpen, setSignInOpen, signInWithGoogle } = useAcademy();
+  const entryTitle = loginEntries.find((option) => option.id === entry)?.title;
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<SignInMode>('login');
   const [email, setEmail] = useState('');
@@ -98,9 +101,12 @@ export function SignInDialog() {
       className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
     >
       <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 id="sign-in-title" className="text-xl font-semibold">{titles[mode]}</h2>
+        <h2 id="sign-in-title" className="text-xl font-semibold">{mode === 'login' && entryTitle ? entryTitle : titles[mode]}</h2>
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()} className="text-sm underline">Kapat</button>
       </div>
+      {mode === 'login' && entry === 'teacher' && (
+        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Öğretmen paneli yalnızca onaylı öğretmen hesaplarına açılır.</p>
+      )}
       <form onSubmit={submit} className="grid gap-4">
         <label className="grid gap-1.5">
           E-posta

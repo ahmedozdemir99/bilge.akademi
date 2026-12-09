@@ -54,7 +54,7 @@ export function GoogleSignInDialog() {
           onClick={dismiss}
           className="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-600"
         >
-          Demo Moduna dön
+          Kapat
         </button>
       </div>
       {googleSignInHelp !== 'popup' && (

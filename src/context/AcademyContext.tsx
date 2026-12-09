@@ -712,7 +712,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
           notify('error', 'Google girişi devre dışı', 'Site yöneticisinin Firebase Authentication’da Google girişini etkinleştirmesi gerekiyor.');
           return;
         default:
-          notify('error', 'Google ile giriş tamamlanamadı', 'Tekrar deneyebilir veya Demo Modunda devam edebilirsiniz.');
+          notify('error', 'Google ile giriş tamamlanamadı', 'Tekrar deneyin veya e-posta ile giriş yapın.');
       }
     } finally {
       googleSignInPending.current = false;
@@ -722,7 +722,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const signOutUser = useCallback(async () => {
     try {
       await signOut(auth);
-      notify('info', 'Oturum kapatıldı', 'Örnek verilerle çalışan Demo Moduna geçildi.');
+      notify('info', 'Oturum kapatıldı');
     } catch {
       notify('error', 'Çıkış yapılamadı', 'Oturum kapatılırken bir hata oluştu.');
     }

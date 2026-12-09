@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AcademyProvider, useAcademy } from './context/AcademyContext';
 import { AppShell } from './components/layout/AppShell';
 import { AIAssistantModule } from './components/modules/AIAssistantModule';
 import { HomeDashboard } from './components/modules/HomeDashboard';
+import { AcademyEntry, type LoginEntry } from './components/ui/AcademyEntry';
 import { SignInDialog } from './components/ui/SignInDialog';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { GoogleSignInDialog } from './components/ui/GoogleSignInDialog';
@@ -74,16 +75,48 @@ function BilgeAkademiRouter() {
   }
 }
 
+function AcademySession() {
+  const { authLoading, user, setSignInOpen } = useAcademy();
+  const [loginEntry, setLoginEntry] = useState<LoginEntry>();
+  const demoRequested = new URLSearchParams(window.location.search).get('demo') === '1';
+
+  if (authLoading) {
+    return <main className="grid min-h-dvh place-items-center bg-slate-50 text-slate-700 dark:bg-slate-950 dark:text-slate-200">
+      <p role="status">Oturum kontrol ediliyor…</p>
+    </main>;
+  }
+
+  return (
+    <>
+      {(!user && !demoRequested) || (user && demoRequested) ? (
+        <AcademyEntry demoSignedIn={Boolean(user && demoRequested)} onSelect={(entry) => {
+          setLoginEntry(entry);
+          setSignInOpen(true);
+        }} />
+      ) : (
+        <>
+          {demoRequested && (
+            <aside aria-label="Tanıtım modu" className="bg-indigo-950 px-4 py-2 text-center text-sm text-indigo-100">
+              Örnek verilerle tanıtım · <a href="/" className="font-semibold underline underline-offset-2">Giriş ekranına dön</a>
+            </aside>
+          )}
+          <AppShell>
+            <ModuleArea />
+          </AppShell>
+        </>
+      )}
+      <SignInDialog entry={demoRequested ? undefined : loginEntry} />
+      <GoogleSignInDialog />
+      <ToastContainer />
+    </>
+  );
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <AcademyProvider>
-        <AppShell>
-          <ModuleArea />
-        </AppShell>
-        <SignInDialog />
-        <GoogleSignInDialog />
-        <ToastContainer />
+        <AcademySession />
       </AcademyProvider>
     </ErrorBoundary>
   );
