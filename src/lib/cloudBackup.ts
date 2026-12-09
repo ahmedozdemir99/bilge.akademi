@@ -1,16 +1,16 @@
 import { collection, doc, documentId, getDocs, getFirestore, query, serverTimestamp, setDoc, where } from 'firebase/firestore/lite';
 import { app, auth } from './firebase';
+import { backupCollections as COLLECTIONS, backupCollectionsForRole, canTransferBackup, canUploadLocalBackupRecord, type BackupCollection } from '../utils/backupAccess';
 import config from '../../firebase-applet-config.json';
 
 const db = getFirestore(app, config.firestoreDatabaseId);
 import {
-  DEMO_ATTENDANCE, DEMO_CLASSES, DEMO_GRADES, DEMO_MATH_ATTEMPTS,
+  DEMO_ATTENDANCE, DEMO_CLASSES, DEMO_GRADES, DEMO_MATH_ATTEMPTS, DEMO_TEACHER_ID,
   DEMO_POEMS, DEMO_PRACTICE_EXAMS, DEMO_QUIZ_ATTEMPTS, DEMO_STUDENTS,
 } from '../data/demoData';
 
 const STORAGE_KEY = 'bilge_akademi_demo_v2';
-const COLLECTIONS = ['classes', 'students', 'grades', 'attendance', 'practiceExams', 'poems', 'quizAttempts', 'mathAttempts', 'aiConversations'] as const;
-type CollectionName = typeof COLLECTIONS[number];
+type CollectionName = BackupCollection;
 type RecordData = { id: string; [key: string]: unknown };
 type Archive = Record<CollectionName, RecordData[]>;
 const seeds: Partial<Record<CollectionName, { id: string }[]>> = {
@@ -35,15 +35,16 @@ function ownerField(name: CollectionName) {
   return ['classes', 'students', 'grades', 'attendance', 'practiceExams'].includes(name) ? 'teacherId' : 'ownerId';
 }
 
-function requireAccount(uid: string, writing = false) {
+function requireAccount(uid: string) {
   const user = auth.currentUser;
   if (!user || user.uid !== uid) throw new Error('Firebase aktarımı için hesabınızla giriş yapın.');
-  if (writing && !user.emailVerified) throw new Error('Firebase’e yüklemek için e-posta adresinizi doğrulayın.');
+  if (!canTransferBackup(user)) throw new Error('Bulut yedeği için e-posta adresinizi doğrulayın.');
 }
 
-async function readCloud(uid: string): Promise<Archive> {
+async function readCloud(uid: string, groups: readonly CollectionName[]): Promise<Archive> {
   requireAccount(uid);
   const entries = await Promise.all(COLLECTIONS.map(async (name) => {
+    if (!groups.includes(name)) return [name, []] as const;
     const snapshot = await getDocs(query(collection(db, name), where(ownerField(name), '==', uid)));
     return [name, snapshot.docs.map(d => ({ ...d.data(), id: d.id }))] as const;
   }));
@@ -52,21 +53,23 @@ async function readCloud(uid: string): Promise<Archive> {
 }
 
 /** Firestore rules preserve createdAt on updates, so each server-timestamped write can only create a record. */
-export async function uploadLocalToCloud(uid: string): Promise<number> {
-  requireAccount(uid, true);
+export async function uploadLocalToCloud(uid: string, role?: string): Promise<number> {
+  requireAccount(uid);
   const local = readLocal();
-  const cloud = await readCloud(uid);
+  const groups = backupCollectionsForRole(role);
+  const cloud = await readCloud(uid, groups);
   const available = Object.fromEntries(COLLECTIONS.map(name => [name, new Set(cloud[name].map(r => r.id))])) as Record<CollectionName, Set<string>>;
   let count = 0;
-  for (const name of COLLECTIONS) {
+  for (const name of groups) {
     const starterIds = new Set((seeds[name] || []).map(x => x.id));
     const field = ownerField(name);
     for (const record of local[name]) {
-      if (starterIds.has(record.id) || available[name].has(record.id)) continue;
+      if (starterIds.has(record.id) || available[name].has(record.id) ||
+          !canUploadLocalBackupRecord(record[field], uid, DEMO_TEACHER_ID)) continue;
       if (('classId' in record && (typeof record.classId !== 'string' || !available.classes.has(record.classId))) ||
           ('studentId' in record && (typeof record.studentId !== 'string' || !available.students.has(record.studentId)))) continue;
       const { id, isDemo, createdAt, updatedAt, teacherId, ownerId, ...fields } = record;
-      requireAccount(uid, true);
+      requireAccount(uid);
       try {
         await setDoc(doc(db, name, id), {
           ...fields, [field]: uid,
@@ -87,11 +90,12 @@ export async function uploadLocalToCloud(uid: string): Promise<number> {
 }
 
 /** Add cloud records to the local demo archive without changing any existing local IDs. */
-export async function downloadCloudToLocal(uid: string): Promise<number> {
-  const cloud = await readCloud(uid);
+export async function downloadCloudToLocal(uid: string, role?: string): Promise<number> {
+  const groups = backupCollectionsForRole(role);
+  const cloud = await readCloud(uid, groups);
   const local = readLocal();
   let added = 0;
-  for (const name of COLLECTIONS) {
+  for (const name of groups) {
     const ids = new Set(local[name].map(r => r.id));
     for (const record of cloud[name]) {
       if (ids.has(record.id)) continue;

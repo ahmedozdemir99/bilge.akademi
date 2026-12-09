@@ -1,3 +1,4 @@
+import { hasLinkedGoogle } from '../../utils/backupAccess';
 import { CloudDataNotice } from '../ui/CloudDataNotice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildAnalysisState } from '../../deneme-analysis/utils/analytics';
@@ -138,8 +139,7 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
   } | null>(null);
   const [archiveRefresh, setArchiveRefresh] = useState(0);
   const [archiveClassFilter, setArchiveClassFilter] = useState('all');
-  const archiveUid = user?.emailVerified && user.providerData.some(provider => provider.providerId === 'google.com')
-    ? user.uid : null;
+  const archiveUid = user && hasLinkedGoogle(user) ? user.uid : null;
   const showArchiveReport = recordsReady && workspaceView === 'teacher' && activeTab === 'analytics';
   const currentArchiveResult = showArchiveReport && archiveReportResult?.uid === archiveUid &&
     archiveReportResult.refresh === archiveRefresh ? archiveReportResult : null;
@@ -1200,7 +1200,9 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
               <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">Ortak arşiv okunamadı. Yeniden denemek için Verileri Yenile’ye basın.</p>
             ) : (
               <p role="status" className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-                {!archiveUid ? 'Ortak arşivi görmek için Google hesabınızla giriş yapın.'
+                {!archiveUid ? (user
+                    ? 'Ortak Deneme arşivi doğrulanmış ve Google bağlantılı öğretmen hesabı gerektirir. E-posta ile açık olan oturum tek başına yeterli değildir.'
+                    : 'Ortak arşivi görmek için Google hesabınızla giriş yapın.')
                   : archiveLoading ? 'Ortak arşiv okunuyor…'
                     : 'Ortak arşivde bu kapsamda tamamlanmış deneme sonucu bulunmuyor.'}
               </p>

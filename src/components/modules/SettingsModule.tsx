@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAcademy } from '../../context/AcademyContext';
 import { uploadLocalToCloud, downloadCloudToLocal } from '../../lib/cloudBackup';
+import { canTransferBackup, hasLinkedGoogle } from '../../utils/backupAccess';
 import { WorkspaceRoleControl } from '../ui/WorkspaceRoleControl';
 import { TeacherApprovals } from '../ui/TeacherApprovals';
 
@@ -45,14 +46,17 @@ export function SettingsModule() {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
+  const canBackup = canTransferBackup(user);
+
   const runBackup = async (direction: 'upload' | 'download') => {
-    if (!user || syncing) return;
+    if (!user || !canBackup || syncing) return;
+    if (direction === 'download' && !window.confirm('Buluttaki eksik kayıtlar bu tarayıcının yerel demo arşivine kopyalanır. Bu kopya oturum kapatıldığında da görülebilir. Yalnızca kişisel cihazda devam edin. Devam edilsin mi?')) return;
     setSyncing(true);
     setSyncMessage('');
     try {
       const count = direction === 'upload'
-        ? await uploadLocalToCloud(user.uid)
-        : await downloadCloudToLocal(user.uid);
+        ? await uploadLocalToCloud(user.uid, profile?.role)
+        : await downloadCloudToLocal(user.uid, profile?.role);
       setSyncMessage(direction === 'upload'
         ? `${count} yeni kayıt buluta eklendi. Mevcut bulut kayıtları korunmuştur.`
         : `${count} yeni kayıt yerel arşive eklendi. Yerel kayıtları görmek için oturumu kapatıp sayfayı yenileyin.`);
@@ -114,7 +118,7 @@ export function SettingsModule() {
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {user
-                ? `Google oturumu açık · ${user.email ?? user.displayName ?? 'Bilge Akademi'}`
+                ? `Hesap açık · ${user.email ?? user.displayName ?? 'Bilge Akademi'}${hasLinkedGoogle(user) ? ' · Google bağlı' : ''}`
                 : 'Şu anda yerel tarayıcı destekli Demo Modundasınız. Kalıcı bulut kayıtları için hesabınızla giriş yapın.'}
             </p>
           </div>
@@ -279,27 +283,34 @@ export function SettingsModule() {
           otomatik olarak çıkarılır.
         </p>
 
-        {user && (
-          <div className="space-y-3 rounded-xl border border-teal-500/30 p-4">
-            <h3 className="font-semibold text-sm">Bulut Yedekleme ve Güvenli Birleştirme</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Yalnızca eksik kayıtlar eklenir; aynı kimliğe sahip kayıtlar değiştirilmez.
-              Hazır demo örnekleri buluta yüklenmez. Oturumunuz açık olmalıdır.
-            </p>
+        <section aria-label="Bulut yedekleme ve geri yükleme" className="space-y-3 rounded-xl border border-teal-500/30 p-4">
+          <h3 className="font-semibold text-sm">Bulut Yedekleme ve Geri Yükleme</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Bu aktarım için doğrulanmış Bilge Akademi hesabı yeterlidir. Google Drive ve Ortak Deneme arşivi ayrı işlemlerdir ve Google hesabı bağlantısı gerektirir.
+            Öğretmen verileri yalnızca onaylı öğretmen hesaplarında aktarılır. Yalnızca eksik kayıtlar eklenir; mevcut kayıtların üzerine yazılmaz.
+            Hazır demo örnekleri ve başka bir hesaba ait yerel kopyalar buluta yüklenmez.
+          </p>
+          {canBackup ? (
             <div className="flex flex-wrap gap-3">
               <button type="button" disabled={syncing} onClick={() => void runBackup('upload')}
                 className="rounded-lg bg-teal-600 px-4 py-2 text-sm text-white disabled:opacity-50">
-                Verilerimi Buluta Yükle
+                Yerel Kayıtları Buluta Yedekle
               </button>
               <button type="button" disabled={syncing} onClick={() => void runBackup('download')}
                 className="rounded-lg border border-slate-400 px-4 py-2 text-sm disabled:opacity-50">
-                Verilerimi Buluttan Geri Al
+                Buluttan Bu Tarayıcıya Geri Yükle
               </button>
             </div>
-            {syncing && <p role="status" className="text-sm">Kayıtlar işleniyor...</p>}
-            {syncMessage && <p role="status" className="text-sm">{syncMessage}</p>}
-          </div>
-        )}
+          ) : user ? (
+            <p role="status" className="text-xs">İşlem yapmak için e-posta adresinizi doğrulayın ve yeniden giriş yapın.</p>
+          ) : (
+            <button type="button" onClick={() => setSignInOpen(true)} className="rounded-lg border border-slate-400 px-4 py-2 text-sm">
+              Yedekleme İçin Giriş Yap
+            </button>
+          )}
+          {syncing && <p role="status" className="text-sm">Kayıtlar işleniyor...</p>}
+          {syncMessage && <p role="status" className="text-sm">{syncMessage}</p>}
+        </section>
 
         {user && workspaceView === 'teacher' && teacherCloudStatus !== 'ready' && (
           <CloudDataNotice status={teacherCloudStatus} onRetry={retryTeacherData} />

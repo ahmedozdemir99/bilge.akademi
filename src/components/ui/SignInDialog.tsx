@@ -107,6 +107,11 @@ export function SignInDialog({ entry }: { entry?: LoginEntry } = {}) {
       {mode === 'login' && entry === 'teacher' && (
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Öğretmen paneli yalnızca onaylı öğretmen hesaplarına açılır.</p>
       )}
+      {mode === 'login' && (
+        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
+          E-posta ile girişte Bilge Akademi parolanızı kullanın. Bulut yedeği için doğrulanmış hesap, Google Drive ve Ortak Deneme için Google bağlantısı gerekir.
+        </p>
+      )}
       <form onSubmit={submit} className="grid gap-4">
         <label className="grid gap-1.5">
           E-posta
