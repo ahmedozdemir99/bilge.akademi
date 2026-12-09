@@ -2,6 +2,7 @@ import { collection, doc, documentId, getDocs, getFirestore, query, serverTimest
 import { app, auth } from './firebase';
 import { backupCollections as COLLECTIONS, backupCollectionsForRole, canTransferBackup, canUploadLocalBackupRecord, type BackupCollection } from '../utils/backupAccess';
 import config from '../../firebase-applet-config.json';
+import { DEMO_STORAGE_KEY, storeRestoredDemoBackup } from '../utils/demoBackupSync';
 
 const db = getFirestore(app, config.firestoreDatabaseId);
 import {
@@ -9,7 +10,6 @@ import {
   DEMO_POEMS, DEMO_PRACTICE_EXAMS, DEMO_QUIZ_ATTEMPTS, DEMO_STUDENTS,
 } from '../data/demoData';
 
-const STORAGE_KEY = 'bilge_akademi_demo_v2';
 type CollectionName = BackupCollection;
 type RecordData = { id: string; [key: string]: unknown };
 type Archive = Record<CollectionName, RecordData[]>;
@@ -20,7 +20,7 @@ const seeds: Partial<Record<CollectionName, { id: string }[]>> = {
 };
 
 function readLocal(): Archive {
-  const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  const parsed: unknown = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY) || '{}');
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Yerel kayıt biçimi geçersiz.');
   const source = parsed as Record<string, unknown>;
   return Object.fromEntries(COLLECTIONS.map(name => [
@@ -106,6 +106,6 @@ export async function downloadCloudToLocal(uid: string, role?: string): Promise<
     }
   }
   // Persist only after every cloud query succeeded; never erase local-only records.
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+  storeRestoredDemoBackup(localStorage, window, local);
   return added;
 }

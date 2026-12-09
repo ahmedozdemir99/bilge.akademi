@@ -50,7 +50,7 @@ import { firestoreIssue, firestoreIssueMessage, type FirestoreIssue } from '../u
 import { computePracticeExamTotals } from '../utils/exportUtils';
 import { buildBulkPlan, bulkRecordId, type BulkInput } from '../utils/bulkStudentRecords';
 
-const DEMO_STORAGE_KEY = 'bilge_akademi_demo_v2';
+import { DEMO_STORAGE_KEY, watchDemoBackup } from '../utils/demoBackupSync';
 const THEME_STORAGE_KEY = 'bilge_akademi_theme_v1';
 
 interface DemoStoreState {
@@ -388,6 +388,9 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       // Ignore
     }
   }, [theme]);
+
+  // Keep the mounted provider current when Settings restores the demo backup.
+  useEffect(() => watchDemoBackup(window, () => setDemoStore(loadDemoStore())), []);
 
   // Persist demo store locally
   useEffect(() => {
