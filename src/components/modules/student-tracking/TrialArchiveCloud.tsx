@@ -125,7 +125,7 @@ export function TrialArchiveCloud({ pending, onClear, onRestored }: {
                   setMessage(added ? 'Deneme arşivi Firebase’e yedeklendi.' : 'Bu yedek zaten Firebase’de kayıtlı.');
                   setCloudFiles(undefined);
                 })}>
-                <CloudUpload size={16} aria-hidden="true" /> {savedBackup === candidate ? 'Firebase’e Yedeklendi' : 'Firebase’e Yedekle'}
+                <CloudUpload size={16} aria-hidden="true" /> {savedBackup === candidate ? 'Firebase’e Yedeklendi' : 'Buluta Yedekle'}
               </button>
             ) : (
               <button type="button" className={primary} onClick={() => setSignInOpen(true)}>Yedeklemek İçin Giriş Yap</button>
@@ -141,7 +141,7 @@ export function TrialArchiveCloud({ pending, onClear, onRestored }: {
         <>
           <div className={grid}>
             <button type="button" className={button} disabled={Boolean(busy)} onClick={showCloudBackups}>
-              <CloudDownload size={16} aria-hidden="true" /> Firebase Yedeklerini Aç
+              <CloudDownload size={16} aria-hidden="true" /> Buluttan Geri Yükle
             </button>
             <label className={button + ' cursor-pointer focus-within:outline-2 has-disabled:cursor-default has-disabled:opacity-50'}>
               <FileUp size={16} aria-hidden="true" /> Dosyadan Geri Yükle

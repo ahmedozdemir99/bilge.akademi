@@ -294,11 +294,11 @@ export function SettingsModule() {
             <div className="flex flex-wrap gap-3">
               <button type="button" disabled={syncing} onClick={() => void runBackup('upload')}
                 className="rounded-lg bg-teal-600 px-4 py-2 text-sm text-white disabled:opacity-50">
-                Yerel Kayıtları Buluta Yedekle
+                Buluta Yedekle
               </button>
               <button type="button" disabled={syncing} onClick={() => void runBackup('download')}
                 className="rounded-lg border border-slate-400 px-4 py-2 text-sm disabled:opacity-50">
-                Buluttan Bu Tarayıcıya Geri Yükle
+                Buluttan Geri Yükle
               </button>
             </div>
           ) : user ? (
