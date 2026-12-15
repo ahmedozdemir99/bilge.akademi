@@ -494,6 +494,34 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.updatedAt == request.time &&
           getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.lastBackupAt == request.time;
       }
+      // Lower grades are isolated from LGS, including older clients and backups.
+      match /gradeBackups/{chunkId} {
+        function canReadGradeBackup() {
+          return userId == 'bilge_ortak_arsiv' && isDenemeTeacher();
+        }
+        function validGradeChunk() {
+          return chunkId.matches('^[567]-([0-9]|[1-3][0-9])$');
+        }
+        function committingGradeBackup() {
+          return canReadGradeBackup() && validGradeChunk() &&
+            getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.updatedAt == request.time &&
+            getAfter(/databases/$(database)/documents/denemeArchives/$(userId)).data.lastBackupAt == request.time;
+        }
+        function validGradeChunkData() {
+          return committingGradeBackup() &&
+            incoming().keys().hasOnly(['id', 'ownerId', 'content', 'chunkCount', 'index', 'createdAt', 'updatedAt']) &&
+            incoming().id == chunkId && incoming().ownerId == userId &&
+            incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 400000 &&
+            incoming().index is int && incoming().index >= 0 && incoming().index < incoming().chunkCount &&
+            incoming().chunkCount is int && incoming().chunkCount >= 1 && incoming().chunkCount <= 40 &&
+            incoming().updatedAt == request.time;
+        }
+        allow get, list: if canReadGradeBackup();
+        allow create: if validGradeChunkData() && incoming().createdAt == request.time;
+        allow update: if validGradeChunkData() && existing().ownerId == userId && incoming().createdAt == existing().createdAt;
+        allow delete: if committingGradeBackup() && existing().ownerId == userId && existing().id == chunkId;
+      }
+
       // Five rolling history slots, written atomically with the shared root.
       match /versions/{slot} {
         function sharedHistoryAccess() {
