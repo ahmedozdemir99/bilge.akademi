@@ -30,6 +30,8 @@ const standaloneFiles = new Set([
   'components/PWAInstallButton.tsx',
   'hooks/useCloudBackup.ts',
   'utils/cloudBackup.ts',
+  // Standalone device archive uses its own storage and compression dependency.
+  'utils/deviceArchiveStorage.ts',
 ]);
 
 function embeddedPath(path) {
@@ -50,6 +52,8 @@ function sourceFile(revision, path) {
 // Embedded integration owns these files. Do not import standalone storage,
 // authentication, or UI changes into the academy without manual review.
 const academyOwned = new Set([
+  // This selector uses the academy's responsive control grid and pressed styles.
+  'components/ChartTypeSelector.tsx',
   'components/ExamArchiveView.tsx',
   'components/LeaderboardView.tsx',
   'components/StudentCardsView.tsx',
@@ -60,6 +64,8 @@ const academyOwned = new Set([
   'utils/pdfParser.ts',
   'utils/scanPdf.ts',
   'components/ExamScanDialog.tsx',
+  // The embedded scanner still uses the legacy corner and region helpers.
+  'utils/examScan.ts',
   // Standalone branch view requires the deferred PDF parser API.
   'components/BranchAnalysisView.tsx',
   'utils/branchArchive.ts',
