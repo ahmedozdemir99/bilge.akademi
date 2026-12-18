@@ -1,3 +1,5 @@
+import type { BranchExam } from '../utils/branchHistory';
+
 export type SubjectKey =
   | 'turkce'
   | 'tarih'
@@ -35,6 +37,11 @@ export const SUBJECT_MAP: Record<SubjectKey, SubjectMeta> = SUBJECT_LIST.reduce(
 export const TOTAL_LGS_QUESTIONS = 90;
 
 export interface SubjectScore {
+  /** False when the source omits the count breakdown; do not display the zero fallback as a result. */
+  countsReported?: false;
+  missingCounts?: Array<"dogru" | "yanlis" | "bos">;
+  /** False when the source does not contain any result for this subject. */
+  reported?: false;
   soru: number;
   dogru: number;
   yanlis: number;
@@ -116,9 +123,14 @@ export interface ExamMeta {
   generalSubjectNets?: Partial<Record<SubjectKey, number>>;
 }
 
+export type LowerGrade = 5 | 6 | 7;
+export type LowerGradeArchives = Partial<Record<LowerGrade, LowerGradeArchive>>;
+export type LowerGradeArchive = Pick<ExamArchiveState, "exams" | "students"> & { branchExams?: BranchExam[] };
+
 export interface ExamArchiveState {
   exams: ExamMeta[];
   students: StudentProfile[];
+  lowerGrades?: LowerGradeArchives;
 }
 
 export interface ParsedExamBundle {

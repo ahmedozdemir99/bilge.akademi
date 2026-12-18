@@ -1,3 +1,5 @@
+import { examPresentation, reportedCount } from '../utils/examPresentation';
+import type { LowerGrade } from '../types/exam';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -37,8 +39,6 @@ import {
   Legend,
 } from 'recharts';
 import {
-  SUBJECT_LIST,
-  SUBJECT_MAP,
   SubjectKey,
   StudentExamRecord,
   StudentProfile,
@@ -48,6 +48,8 @@ import {
   buildStudentSubjectDiagnostics,
   exportStudentArchiveCsv,
   formatTrDelta,
+  formatLgsScore,
+  hasReportedLgsScore,
   formatTrNumber,
   getSortedExams,
   getStudentProgressSummary,
@@ -76,6 +78,7 @@ function describeExamRanks({ dereceler, katilimlar }: StudentExamRecord) {
 
 type StudentDetailViewProps = {
   student: StudentProfile;
+  lowerGrade?: LowerGrade;
 } & ({
   nextExamOrder: number;
   onBack: () => void;
@@ -89,7 +92,9 @@ type StudentDetailViewProps = {
 });
 
 export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
-  const { student } = props;
+  const { student, lowerGrade } = props;
+  const count = (score: StudentExamRecord['toplam'], field: 'dogru' | 'yanlis' | 'bos') => reportedCount(score, field) ?? '—';
+  const { subjects: SUBJECT_LIST, subjectMap: SUBJECT_MAP, point, pointShort } = examPresentation(lowerGrade);
   const sortedExams = useMemo(() => getSortedExams(student), [student]);
   const summary = useMemo(() => getStudentProgressSummary(student), [student]);
   const diagnostics = useMemo(() => buildStudentSubjectDiagnostics(student), [student]);
@@ -155,7 +160,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
     ogrenciNet: ex.toplam.net,
     okulNet: ex.toplam.kurumOrt ?? null,
     genelNet: ex.toplam.genelOrt ?? null,
-    ogrenciLgs: ex.lgsPuan,
+    ogrenciLgs: lowerGrade && !hasReportedLgsScore(ex.lgsPuan) ? null : ex.lgsPuan,
     okulLgs: ex.okulOrtPuan ?? null,
     genelLgs: ex.genelOrtPuan ?? null,
     turkce: ex.subjects.turkce.net,
@@ -213,10 +218,10 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
     return {
       name: `D${idx + 1}`,
       fullName: ex.examName,
-      Doğru: sc.dogru,
-      Yanlış: sc.yanlis,
-      Boş: sc.bos,
-      Net: sc.net,
+      Doğru: reportedCount(sc, 'dogru') ?? null,
+      Yanlış: reportedCount(sc, 'yanlis') ?? null,
+      Boş: reportedCount(sc, 'bos') ?? null,
+      Net: sc.reported === false ? null : sc.net,
     };
   });
 
@@ -228,7 +233,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
   ].filter((item) => item.value > 0);
 
   const handleExportCsv = () => {
-    const csv = exportStudentArchiveCsv(student);
+    const csv = exportStudentArchiveCsv(student, lowerGrade);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -255,7 +260,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
           <button
             type="button"
             onClick={() => setIsManualOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+            className="deneme-button inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             <Plus className="h-3.5 w-3.5" />
             Manuel Deneme Ekle
@@ -263,7 +268,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
           <button
             type="button"
             onClick={() => exportStudentToExcel(student)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+            className="deneme-button inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             Excel İndir (.xlsx)
@@ -271,7 +276,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+            className="deneme-button inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             <Download className="h-3.5 w-3.5" />
             CSV
@@ -279,7 +284,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+            className="deneme-button inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             <Printer className="h-3.5 w-3.5" />
             Yazdır
@@ -306,10 +311,10 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
           <div className="grid grid-cols-2 gap-6 border-t border-slate-100 pt-4 sm:grid-cols-4 lg:border-t-0 lg:pt-0">
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Son LGS Puanı
+                Son {point}
               </span>
               <span className="mt-1 block font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                {formatTrNumber(latest.lgsPuan, 2)}
+                {formatLgsScore(latest.lgsPuan)}
               </span>
               {lgsDeltaPrev !== undefined ? (
                 <span
@@ -375,9 +380,9 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                 Doğru / Yanlış / Boş
               </span>
               <span className="mt-1 block font-mono text-lg font-bold text-slate-900 tabular-nums">
-                <span className="text-emerald-700">{latest.toplam.dogru}D</span> /{' '}
-                <span className="text-red-700">{latest.toplam.yanlis}Y</span> /{' '}
-                <span className="text-slate-500">{latest.toplam.bos}B</span>
+                <span className="text-emerald-700">{count(latest.toplam, 'dogru')}D</span> /{' '}
+                <span className="text-red-700">{count(latest.toplam, 'yanlis')}Y</span> /{' '}
+                <span className="text-slate-500">{count(latest.toplam, 'bos')}B</span>
               </span>
               <span className="mt-0.5 block font-mono text-xs text-slate-500 tabular-nums">
                 Başarı: %{latest.toplam.basariYuzdesi} ({latest.toplam.soru} Soru)
@@ -386,7 +391,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
 
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                En Yüksek LGS
+                En Yüksek {pointShort}
               </span>
               <span className="mt-1 block font-mono text-2xl font-bold text-slate-900 tabular-nums">
                 {formatTrNumber(summary.bestLgs, 2)}
@@ -520,18 +525,18 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                       </td>
                       <td className="px-3 py-2.5 text-right text-slate-600">
                         <span className="font-semibold text-slate-800">
-                          {formatTrNumber(prev.net, 2)}
+                          {formatTrNumber(prev.reported === false ? undefined : prev.net, 2)}
                         </span>{' '}
                         <span className="text-[10px] text-slate-400">
-                          ({prev.dogru}D {prev.yanlis}Y {prev.bos}B)
+                          ({count(prev, 'dogru')}D {count(prev, 'yanlis')}Y {count(prev, 'bos')}B)
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-right text-slate-700">
                         <span className="font-bold text-slate-900">
-                          {formatTrNumber(cur.net, 2)}
+                          {formatTrNumber(cur.reported === false ? undefined : cur.net, 2)}
                         </span>{' '}
                         <span className="text-[10px] text-slate-400">
-                          ({cur.dogru}D {cur.yanlis}Y {cur.bos}B)
+                          ({count(cur, 'dogru')}D {count(cur, 'yanlis')}Y {count(cur, 'bos')}B)
                         </span>
                       </td>
                       <td
@@ -581,12 +586,12 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right text-slate-600">
-                      <span className="text-emerald-700">{cur.dogru}D</span> ·{' '}
-                      <span className="text-red-700">{cur.yanlis}Y</span> ·{' '}
-                      <span className="text-slate-400">{cur.bos}B</span>
+                      <span className="text-emerald-700">{count(cur, 'dogru')}D</span> ·{' '}
+                      <span className="text-red-700">{count(cur, 'yanlis')}Y</span> ·{' '}
+                      <span className="text-slate-400">{count(cur, 'bos')}B</span>
                     </td>
                     <td className="px-3 py-2.5 text-right font-bold text-slate-900">
-                      {formatTrNumber(cur.net, 2)}
+                      {formatTrNumber(cur.reported === false ? undefined : cur.net, 2)}
                     </td>
                     <td className="px-3 py-2.5 text-right text-slate-600">
                       {formatTrNumber(cur.sinifOrt, 2)}
@@ -619,15 +624,15 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                   <td className="px-3 py-3 text-right text-slate-800">
                     {formatTrNumber(compareBase.toplam.net, 2)}{' '}
                     <span className="text-[10px] font-normal text-slate-500">
-                      ({compareBase.toplam.dogru}D {compareBase.toplam.yanlis}Y{' '}
-                      {compareBase.toplam.bos}B)
+                      ({count(compareBase.toplam, 'dogru')}D {count(compareBase.toplam, 'yanlis')}Y{' '}
+                      {count(compareBase.toplam, 'bos')}B)
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right text-blue-900">
                     {formatTrNumber(compareTarget.toplam.net, 2)}{' '}
                     <span className="text-[10px] font-normal text-slate-600">
-                      ({compareTarget.toplam.dogru}D {compareTarget.toplam.yanlis}Y{' '}
-                      {compareTarget.toplam.bos}B)
+                      ({count(compareTarget.toplam, 'dogru')}D {count(compareTarget.toplam, 'yanlis')}Y{' '}
+                      {count(compareTarget.toplam, 'bos')}B)
                     </span>
                   </td>
                   {(() => {
@@ -661,7 +666,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                             lgsDiff >= 0 ? 'text-emerald-700' : 'text-red-700'
                           }`}
                         >
-                          LGS {formatTrDelta(lgsDiff, 2)} p
+                          {pointShort} {formatTrDelta(lgsDiff, 2)} p
                         </td>
                       </>
                     );
@@ -671,9 +676,9 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                 <tr className="border-t-2 border-slate-300 bg-blue-50/50 font-bold">
                   <td className="px-4 py-3 font-sans text-blue-950">TOPLAM NET (90 Soru)</td>
                   <td className="px-3 py-3 text-right">
-                    <span className="text-emerald-700">{compareTarget.toplam.dogru}D</span> ·{' '}
-                    <span className="text-red-700">{compareTarget.toplam.yanlis}Y</span> ·{' '}
-                    <span className="text-slate-500">{compareTarget.toplam.bos}B</span>
+                    <span className="text-emerald-700">{count(compareTarget.toplam, 'dogru')}D</span> ·{' '}
+                    <span className="text-red-700">{count(compareTarget.toplam, 'yanlis')}Y</span> ·{' '}
+                    <span className="text-slate-500">{count(compareTarget.toplam, 'bos')}B</span>
                   </td>
                   <td className="px-3 py-3 text-right text-blue-800">
                     {formatTrNumber(compareTarget.toplam.net, 2)}
@@ -724,7 +729,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
             <button
               type="button"
               onClick={() => setTableMode('full')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`deneme-segment rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 tableMode === 'full'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -735,7 +740,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
             <button
               type="button"
               onClick={() => setTableMode('compact')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`deneme-segment rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 tableMode === 'compact'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -779,7 +784,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                     TOPLAM (90)
                   </th>
                   <th rowSpan={2} className="px-3 py-2.5 text-right align-bottom">
-                    LGS Puanı
+                    {point}
                   </th>
                   <th rowSpan={2} className="px-3 py-2.5 text-right align-bottom">
                     Δ Önceki Net
@@ -828,34 +833,34 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                         return (
                           <React.Fragment key={`${ex.examId}_${s.key}`}>
                             <td className="px-1.5 py-2.5 text-right text-emerald-700">
-                              {sc.dogru}
+                              {count(sc, 'dogru')}
                             </td>
-                            <td className="px-1.5 py-2.5 text-right text-red-700">{sc.yanlis}</td>
-                            <td className="px-1.5 py-2.5 text-right text-slate-400">{sc.bos}</td>
+                            <td className="px-1.5 py-2.5 text-right text-red-700">{count(sc, 'yanlis')}</td>
+                            <td className="px-1.5 py-2.5 text-right text-slate-400">{count(sc, 'bos')}</td>
                             <td
                               className={`border-r border-slate-200 px-2 py-2.5 text-right font-semibold ${
                                 sc.net < 0 ? 'text-red-700' : 'text-slate-900'
                               }`}
                             >
-                              {formatTrNumber(sc.net, 2)}
+                              {formatTrNumber(sc.reported === false ? undefined : sc.net, 2)}
                             </td>
                           </React.Fragment>
                         );
                       })}
                       <td className="bg-blue-50/30 px-1.5 py-2.5 text-right font-semibold text-emerald-700">
-                        {ex.toplam.dogru}
+                        {count(ex.toplam, 'dogru')}
                       </td>
                       <td className="bg-blue-50/30 px-1.5 py-2.5 text-right font-semibold text-red-700">
-                        {ex.toplam.yanlis}
+                        {count(ex.toplam, 'yanlis')}
                       </td>
                       <td className="bg-blue-50/30 px-1.5 py-2.5 text-right text-slate-500">
-                        {ex.toplam.bos}
+                        {count(ex.toplam, 'bos')}
                       </td>
                       <td className="border-r border-slate-200 bg-blue-50/30 px-2 py-2.5 text-right font-bold text-blue-800">
                         {formatTrNumber(ex.toplam.net, 2)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-bold text-slate-900">
-                        <div>{formatTrNumber(ex.lgsPuan, 2)}</div>
+                        <div>{formatLgsScore(ex.lgsPuan)}</div>
                         {deltaLgs !== undefined && (
                           <div
                             className={`text-[10px] font-medium ${
@@ -975,7 +980,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                   <th className="bg-blue-50/60 px-3 py-2.5 text-right text-blue-900">
                     Toplam (D·Y·B / Net)
                   </th>
-                  <th className="px-3 py-2.5 text-right">LGS</th>
+                  <th className="px-3 py-2.5 text-right">{pointShort}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
@@ -1000,7 +1005,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                                 sc.net < 0 ? 'text-red-700' : 'text-slate-900'
                               }`}
                             >
-                              {formatTrNumber(sc.net, 2)}
+                              {formatTrNumber(sc.reported === false ? undefined : sc.net, 2)}
                               {diff !== undefined && (
                                 <span
                                   className={`ml-1 text-[10px] ${
@@ -1012,7 +1017,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                               )}
                             </div>
                             <div className="text-[10px] text-slate-500">
-                              {sc.dogru}D · {sc.yanlis}Y · {sc.bos}B
+                              {count(sc, 'dogru')}D · {count(sc, 'yanlis')}Y · {count(sc, 'bos')}B
                             </div>
                           </td>
                         );
@@ -1022,11 +1027,11 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                           {formatTrNumber(ex.toplam.net, 2)}
                         </div>
                         <div className="text-[10px] text-slate-600">
-                          {ex.toplam.dogru}D · {ex.toplam.yanlis}Y · {ex.toplam.bos}B
+                          {count(ex.toplam, 'dogru')}D · {count(ex.toplam, 'yanlis')}Y · {count(ex.toplam, 'bos')}B
                         </div>
                       </td>
                       <td className="px-3 py-2.5 text-right font-bold text-slate-900">
-                        {formatTrNumber(ex.lgsPuan, 2)}
+                        {formatLgsScore(ex.lgsPuan)}
                       </td>
                     </tr>
                   );
@@ -1050,7 +1055,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                     : 'Ortalama & Ders Performans Grafiği'}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Toplam net, LGS puanı veya 6 dersi birlikte inceleyin.
+                  Toplam neti, {point.toLocaleLowerCase("tr")} ve dersleri karşılaştırın.
                 </p>
               </div>
               <ChartTypeSelector
@@ -1064,7 +1069,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
               <button
                 type="button"
                 onClick={() => setTrendMetric('net')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                className={`deneme-segment rounded-md px-2.5 py-1 text-xs font-semibold ${
                   trendMetric === 'net' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
@@ -1073,16 +1078,16 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
               <button
                 type="button"
                 onClick={() => setTrendMetric('lgs')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                className={`deneme-segment rounded-md px-2.5 py-1 text-xs font-semibold ${
                   trendMetric === 'lgs' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
-                LGS Puanı
+                {point}
               </button>
               <button
                 type="button"
                 onClick={() => setTrendMetric('all_subjects')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                className={`deneme-segment rounded-md px-2.5 py-1 text-xs font-semibold ${
                   trendMetric === 'all_subjects'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600'
@@ -1313,7 +1318,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                     dataKey="deger"
                     name={
                       trendMetric === 'lgs'
-                        ? 'LGS Puanı'
+                        ? point
                         : trendMetric === 'all_subjects'
                         ? 'Ders Neti'
                         : 'Toplam Net'
@@ -1574,7 +1579,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                 key={s.key}
                 type="button"
                 onClick={() => setSelectedSubject(s.key)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`deneme-segment inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                   selectedSubject === s.key
                     ? 'text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -1777,7 +1782,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
                   key={tab.id}
                   type="button"
                   onClick={() => setKazanimStatusFilter(tab.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium tabular-nums ${
+                  className={`deneme-segment rounded-md px-2.5 py-1 text-xs font-medium tabular-nums ${
                     kazanimStatusFilter === tab.id
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1864,6 +1869,7 @@ export const StudentDetailView: React.FC<StudentDetailViewProps> = (props) => {
         nextExamOrder={props.nextExamOrder}
         isOpen={isManualOpen}
         onClose={() => setIsManualOpen(false)}
+        lowerGrade={lowerGrade}
         onSave={props.onAddManualExam.bind(null, student.id)}
       />}
     </div>

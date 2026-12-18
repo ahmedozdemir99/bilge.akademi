@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import { examPresentation } from '../utils/examPresentation';
+import type { LowerGrade, SubjectKey } from '../types/exam';
+import React, { useId, useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -18,6 +20,8 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
+  LabelList,
+  type LabelProps,
   Tooltip,
   Legend,
 } from 'recharts';
@@ -32,7 +36,7 @@ import {
   GitCompareArrows,
   FileSpreadsheet,
 } from 'lucide-react';
-import { ExamArchiveState, SUBJECT_LIST } from '../types/exam';
+import { ExamArchiveState } from '../types/exam';
 import {
   buildClassComparison,
   formatTrDelta,
@@ -42,17 +46,107 @@ import {
 import { ChartKind, ChartTypeSelector, VIVID_PALETTE } from './ChartTypeSelector';
 import { exportSchoolArchiveToExcel } from '../utils/excelHandler';
 
+const PROGRESS_EXAM_COLORS = [
+  '#2563EB', '#7C3AED', '#047857', '#C2410C', '#BE185D',
+  '#0E7490', '#A16207', '#B91C1C', '#4338CA', '#4D7C0F',
+] as const;
+
+const PROGRESS_SUBJECT_COLORS = {
+  turkce: '#1D4ED8',
+  tarih: '#7C3AED',
+  din: '#0E7490',
+  ingilizce: '#B45309',
+  matematik: '#BE123C',
+  fen: '#047857',
+} as const;
+
 interface OverviewViewProps {
+  lowerGrade?: LowerGrade;
   state: ExamArchiveState;
   onSelectStudent: (studentId: string) => void;
   onOpenUpload: () => void;
+}
+
+function ClassBarValue({ value, viewBox }: LabelProps) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    !viewBox ||
+    !('x' in viewBox)
+  ) return null;
+
+  const { x, y, width, height } = viewBox;
+  if (x == null || y == null || width == null || height == null) return null;
+  const barHeight = Math.abs(height);
+  if (width < 9 || barHeight < 12) return null;
+
+  const label = formatTrNumber(value, 2);
+  const fontSize = Math.min(12, width - 3, (barHeight - 4) / (label.length * 0.72));
+  if (fontSize < 7) return null;
+
+  const cx = width / 2;
+  const cy = barHeight / 2;
+  return (
+    <svg x={x} y={Math.min(y, y + height)} width={width} height={barHeight} overflow="hidden" pointerEvents="none">
+      <text
+        className="class-bar-value"
+        x={cx}
+        y={cy}
+        transform={`rotate(-90 ${cx} ${cy})`}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={fontSize}
+        fontWeight={700}
+        fill="#FFFFFF"
+        stroke="#0F172A"
+        strokeOpacity={0.85}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
+
+function TrendPointValue({
+  value,
+  viewBox,
+  color,
+  align,
+}: LabelProps & { color: string; align: 'left' | 'center' | 'right' }) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || !viewBox || !('x' in viewBox)) return null;
+  const { x, y } = viewBox;
+  if (x == null || y == null) return null;
+
+  return (
+    <text
+      className="trend-point-value"
+      x={x + (align === 'left' ? -4 : align === 'right' ? 4 : 0)}
+      y={y - 8}
+      textAnchor={align === 'left' ? 'end' : align === 'right' ? 'start' : 'middle'}
+      fontSize={11}
+      fontWeight={700}
+      fill={color}
+      stroke="#FFFFFF"
+      strokeWidth={2.5}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      pointerEvents="none"
+    >
+      {formatTrNumber(value, 2)}
+    </text>
+  );
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
   state,
   onSelectStudent,
   onOpenUpload,
+  lowerGrade,
 }) => {
+  const { subjects: SUBJECT_LIST, point, pointShort, pointMean } = examPresentation(lowerGrade);
   const sortedExams = useMemo(
     () => [...state.exams].sort((a, b) => a.examOrder - b.examOrder),
     [state.exams]
@@ -64,15 +158,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   // Chart type & metric states
   const [classChartType, setClassChartType] = useState<ChartKind>('bar');
-  const [classChartMetric, setClassChartMetric] = useState<'avgLgs' | 'avgToplamNet'>('avgLgs');
+  const [classChartMetric, setClassChartMetric] = useState<'avgLgs' | 'avgToplamNet'>(lowerGrade ? 'avgToplamNet' : 'avgLgs');
   const [subjectChartType, setSubjectChartType] = useState<ChartKind>('bar');
   const [trendChartType, setTrendChartType] = useState<ChartKind>('area');
-  const [trendMode, setTrendMode] = useState<'overall' | 'subjects'>('overall');
+  const [trendMode, setTrendMode] = useState<'overall' | 'lgs' | 'subjects'>('overall');
+  const [trendExamId, setTrendExamId] = useState('');
 
   // Class table student-names visibility & search
-  const [showStudentRows, setShowStudentRows] = useState<boolean>(true);
+  const [showStudentRows, setShowStudentRows] = useState(false);
   const [collapsedClasses, setCollapsedClasses] = useState<Record<string, boolean>>({});
   const [tableSearch, setTableSearch] = useState('');
+  const [classSubject, setClassSubject] = useState<SubjectKey | ''>('');
+  const selectedClassSubject = SUBJECT_LIST.find((subject) => subject.key === classSubject);
+  const tableSubjects = selectedClassSubject ? [selectedClassSubject] : SUBJECT_LIST;
 
   const activeExam = useMemo(() => {
     if (sortedExams.length === 0) return undefined;
@@ -94,6 +192,50 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const classRows = useMemo(
     () => buildClassComparison(state, activeExam?.id, compareExam?.id),
     [state, activeExam, compareExam]
+  );
+
+  // Use the selected exam's reported subject values only; a missing score is not zero.
+  const classSubjectNets = useMemo(() => {
+    const means = new Map<string, number>();
+    if (!classSubject) return means;
+    for (const row of classRows) {
+      const scores = row.students.map((student) => student.subjectNets[classSubject]).filter(Number.isFinite);
+      if (scores.length) means.set(row.sinif, Math.round(scores.reduce((sum, net) => sum + net, 0) / scores.length * 100) / 100);
+    }
+    return means;
+  }, [classRows, classSubject]);
+
+  const classSubjectScale = Math.max(1, ...Array.from(classSubjectNets.values(), Math.abs));
+  const hasNegativeSubjectNet = Array.from(classSubjectNets.values()).some((net) => net < 0);
+  const subjectPicker = (label: string) => (
+    <label className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700">
+      <span className="shrink-0">Ders:</span>
+      <select
+        aria-label={label}
+        value={classSubject}
+        onChange={(event) => setClassSubject(event.target.value as SubjectKey | '')}
+        className="min-h-10 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2 text-sm"
+      >
+        <option value="">Tüm dersler</option>
+        {SUBJECT_LIST.map((subject) => <option key={subject.key} value={subject.key}>{subject.label}</option>)}
+      </select>
+    </label>
+  );
+
+  const examPicker = (label: string) => (
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-xs font-semibold text-slate-700">
+      <span className="shrink-0">Deneme:</span>
+      <select
+        aria-label={label}
+        value={activeExam?.id ?? ''}
+        onChange={(event) => setTargetExamId(event.target.value)}
+        className="min-h-10 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-2 text-sm"
+      >
+        {[...sortedExams].reverse().map((exam) => (
+          <option key={exam.id} value={exam.id}>{exam.name} · D{exam.examOrder}</option>
+        ))}
+      </select>
+    </label>
   );
 
   const filteredClassRows = useMemo(() => {
@@ -119,28 +261,50 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       ders: s.shortLabel,
       dersAd: s.label,
       color: s.color,
-      sonrakiOrt: activeExam.schoolSubjectNets?.[s.key] ?? 0,
-      oncekiOrt: compareExam ? (compareExam.schoolSubjectNets?.[s.key] ?? 0) : null,
+      sonrakiOrt: activeExam.schoolSubjectNets?.[s.key] ?? (lowerGrade ? Number.NaN : 0),
+      oncekiOrt: compareExam ? (compareExam.schoolSubjectNets?.[s.key] ?? (lowerGrade ? Number.NaN : 0)) : null,
       genelOrt: activeExam.generalSubjectNets?.[s.key] ?? null,
     }));
-  }, [activeExam, compareExam]);
+  }, [activeExam, compareExam, lowerGrade, SUBJECT_LIST]);
 
   const examTrendData = useMemo(() => {
     return sortedExams.map((ex, idx) => ({
-      name: ex.name.length > 16 ? `D${idx + 1}: ${ex.name.slice(0, 12)}…` : ex.name,
+      id: ex.id,
+      name: `D${idx + 1}`,
       fullName: ex.name,
-      okulLgs: ex.schoolAvgLgs ?? 0,
+      examColor: PROGRESS_EXAM_COLORS[idx % PROGRESS_EXAM_COLORS.length],
+      okulLgs: ex.schoolAvgLgs ?? null,
       genelLgs: ex.generalAvgLgs ?? null,
-      okulNet: ex.schoolAvgToplamNet ?? 0,
+      okulNet: ex.schoolAvgToplamNet ?? null,
       genelNet: ex.generalAvgToplamNet ?? null,
-      turkce: ex.schoolSubjectNets?.turkce ?? 0,
-      tarih: ex.schoolSubjectNets?.tarih ?? 0,
-      din: ex.schoolSubjectNets?.din ?? 0,
-      ingilizce: ex.schoolSubjectNets?.ingilizce ?? 0,
-      matematik: ex.schoolSubjectNets?.matematik ?? 0,
-      fen: ex.schoolSubjectNets?.fen ?? 0,
+      turkce: ex.schoolSubjectNets?.turkce ?? null,
+      tarih: ex.schoolSubjectNets?.tarih ?? null,
+      din: ex.schoolSubjectNets?.din ?? null,
+      ingilizce: ex.schoolSubjectNets?.ingilizce ?? null,
+      matematik: ex.schoolSubjectNets?.matematik ?? null,
+      fen: ex.schoolSubjectNets?.fen ?? null,
     }));
   }, [sortedExams]);
+  const trendGradientId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const trendSeries = trendMode === 'subjects'
+    ? SUBJECT_LIST.map((s) => ({ key: s.key, label: s.label, color: PROGRESS_SUBJECT_COLORS[s.key] }))
+    : trendMode === 'lgs'
+      ? ([
+          { key: 'okulLgs', label: 'Okul ' + point, color: '#6D28D9' },
+          { key: 'genelLgs', label: 'Genel ' + point, color: '#BE123C' },
+        ] as const).filter((s) => s.key === 'okulLgs' || examTrendData.some((exam) => exam[s.key] != null))
+      : ([
+          { key: 'okulNet', label: 'Okul Toplam Net', color: '#0369A1' },
+          { key: 'genelNet', label: 'Genel Toplam Net', color: '#A16207' },
+        ] as const).filter((s) => s.key === 'okulNet' || examTrendData.some((exam) => exam[s.key] != null));
+  const trendExam = examTrendData.find((ex) => ex.id === trendExamId) ?? examTrendData.at(-1);
+  const colorTrendBarsByExam = trendChartType === 'bar' && trendMode !== 'subjects';
+  const showTrendPointValues = trendMode !== 'subjects' && trendChartType !== 'bar';
+  const pairedTrendLabels = showTrendPointValues && trendSeries.length > 1;
+  const trendMinWidth = Math.max(260, (pairedTrendLabels ? 126 : showTrendPointValues ? 80 : 48) + examTrendData.length * (
+    trendMode === 'subjects' && trendChartType === 'bar' ? 106 : pairedTrendLabels ? 88 : 44
+  ));
+  const TrendChart = trendChartType === 'bar' ? BarChart : trendChartType === 'line' ? LineChart : AreaChart;
 
   const topPerformers = useMemo(() => {
     return state.students
@@ -148,9 +312,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       .filter((x): x is { student: typeof x.student; summary: NonNullable<typeof x.summary> } =>
         Boolean(x.summary)
       )
-      .sort((a, b) => b.summary.latest.lgsPuan - a.summary.latest.lgsPuan)
+      .sort((a, b) => lowerGrade ? b.summary.latest.toplam.net - a.summary.latest.toplam.net : b.summary.latest.lgsPuan - a.summary.latest.lgsPuan)
       .slice(0, 8);
-  }, [state.students]);
+  }, [state.students, lowerGrade]);
 
   const topRisers = useMemo(() => {
     if (!activeExam || !compareExam) return [];
@@ -160,13 +324,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         const prev = student.exams.find((e) => e.examId === compareExam.id);
         if (!cur || !prev) return null;
         const deltaNet = Math.round((cur.toplam.net - prev.toplam.net) * 100) / 100;
-        const deltaLgs = Math.round((cur.lgsPuan - prev.lgsPuan) * 100) / 100;
+        const deltaLgs = lowerGrade && (!cur.lgsPuan || !prev.lgsPuan) ? Number.NaN : Math.round((cur.lgsPuan - prev.lgsPuan) * 100) / 100;
         return { student, deltaNet, deltaLgs, curNet: cur.toplam.net };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
       .sort((a, b) => b.deltaNet - a.deltaNet)
       .slice(0, 8);
-  }, [state.students, activeExam, compareExam]);
+  }, [state.students, activeExam, compareExam, lowerGrade]);
 
   const toggleClassExpand = (sinif: string) => {
     setCollapsedClasses((prev) => ({ ...prev, [sinif]: !prev[sinif] }));
@@ -191,7 +355,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <button
           type="button"
           onClick={onOpenUpload}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+          className="deneme-button mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
         >
           <FileUp className="h-4 w-4" />
           PDF Yükle
@@ -255,27 +419,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
               <GitCompareArrows className="hidden h-4 w-4 text-slate-400 sm:block" />
 
-              <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                <span>Sonraki:</span>
-                <select
-                  value={targetExamId}
-                  onChange={(e) => setTargetExamId(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="LATEST">Son Deneme ({sortedExams[sortedExams.length - 1].name})</option>
-                  {sortedExams.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {examPicker('Genel Bakış için deneme')}
             </>
           ) : (
             <button
               type="button"
               onClick={onOpenUpload}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+              className="deneme-button inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
             >
               <FileUp className="h-3.5 w-3.5" />
               2. Deneme PDF Yükleyerek Karşılaştır
@@ -312,7 +462,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Okul LGS Ortalaması
+            Okul {pointShort} Ortalaması
           </span>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
@@ -457,27 +607,27 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                Şube Bazlı {classChartMetric === 'avgLgs' ? 'LGS Puanı' : 'Toplam Net'} Ortalamaları
+                Şube Bazlı {selectedClassSubject ? selectedClassSubject.label + ' Net' : classChartMetric === 'avgLgs' ? point : 'Toplam Net'} Ortalamaları
               </h2>
-              <p className="text-xs text-slate-500">Her şube ayrı renk ile gösterilir.</p>
+              <p className="text-xs text-slate-500">{selectedClassSubject ? `${activeExam?.name ?? ''} · —: Veri yok` : `${activeExam?.name ?? ''} · Her şube ayrı renkte.`}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            {!selectedClassSubject && <div className="flex flex-wrap items-center gap-1.5">
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setClassChartMetric('avgLgs')}
-                  className={`rounded-md px-2 py-1 font-semibold ${
+                  className={`deneme-segment rounded-md px-2 py-1 font-semibold ${
                     classChartMetric === 'avgLgs'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600'
                   }`}
                 >
-                  LGS
+                  {pointShort}
                 </button>
                 <button
                   type="button"
                   onClick={() => setClassChartMetric('avgToplamNet')}
-                  className={`rounded-md px-2 py-1 font-semibold ${
+                  className={`deneme-segment rounded-md px-2 py-1 font-semibold ${
                     classChartMetric === 'avgToplamNet'
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600'
@@ -491,30 +641,52 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 options={['bar', 'hbar', 'line', 'area', 'pie']}
                 onChange={setClassChartType}
               />
-            </div>
+            </div>}
+          </div>
+          <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2">
+            {examPicker('Şube grafiği için deneme')}
+            {subjectPicker('Şube grafiği için ders')}
           </div>
 
-          <div className="h-68 w-full">
+          {selectedClassSubject ? (
+            <ul aria-label="Şubelerin seçili ders net ortalamaları" className="space-y-2 text-sm">
+              {classRows.map((row, index) => {
+                const net = classSubjectNets.get(row.sinif);
+                const zero = hasNegativeSubjectNet ? 50 : 0;
+                const width = net === undefined ? 0 : Math.abs(net) / classSubjectScale * (hasNegativeSubjectNet ? 50 : 100);
+                return (
+                  <li key={row.sinif} className="grid grid-cols-[3rem_minmax(0,1fr)_3.5rem] items-center gap-2">
+                    <span className="font-semibold text-slate-700">{row.sinif}</span>
+                    <span aria-hidden="true" className="relative block h-4 rounded bg-slate-100">
+                      {hasNegativeSubjectNet && <span className="absolute inset-y-0 left-1/2 border-l border-slate-400" />}
+                      {net !== undefined && <span className="absolute inset-y-0 rounded" style={{
+                        left: `${net < 0 ? zero - width : zero}%`,
+                        width: `${width}%`,
+                        backgroundColor: VIVID_PALETTE[index % VIVID_PALETTE.length],
+                      }} />}
+                    </span>
+                    <span className="text-right font-bold tabular-nums text-slate-900">{net === undefined ? '—' : formatTrNumber(net, 2)}</span>
+                  </li>
+                );
+              })}
+              {classRows.length === 0 && <li className="text-slate-600">Bu denemede şube verisi yok.</li>}
+            </ul>
+          ) : <div className="h-68 w-full">
             <ResponsiveContainer width="100%" height="100%">
               {classChartType === 'bar' ? (
                 <BarChart data={classRows} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="sinif" tick={{ fontSize: 11, fill: '#475569' }} />
                   <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
-                  <Tooltip
-                    formatter={(val: unknown) =>
-                      typeof val === 'number' ? formatTrNumber(val, 2) : String(val ?? '')
-                    }
-                    contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
-                  />
                   <Bar
                     dataKey={classChartMetric}
-                    name={classChartMetric === 'avgLgs' ? 'LGS Ort.' : 'Toplam Net Ort.'}
+                    name={classChartMetric === 'avgLgs' ? pointMean : 'Toplam Net Ort.'}
                     radius={[6, 6, 0, 0]}
                   >
                     {classRows.map((entry, idx) => (
                       <Cell key={entry.sinif} fill={VIVID_PALETTE[idx % VIVID_PALETTE.length]} />
                     ))}
+                    <LabelList dataKey={classChartMetric} content={<ClassBarValue />} />
                   </Bar>
                 </BarChart>
               ) : classChartType === 'hbar' ? (
@@ -534,7 +706,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   />
                   <Bar
                     dataKey={classChartMetric}
-                    name={classChartMetric === 'avgLgs' ? 'LGS Ort.' : 'Toplam Net Ort.'}
+                    name={classChartMetric === 'avgLgs' ? pointMean : 'Toplam Net Ort.'}
                     radius={[0, 6, 6, 0]}
                   >
                     {classRows.map((entry, idx) => (
@@ -556,7 +728,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <Line
                     type="monotone"
                     dataKey={classChartMetric}
-                    name={classChartMetric === 'avgLgs' ? 'LGS Ort.' : 'Toplam Net Ort.'}
+                    name={classChartMetric === 'avgLgs' ? pointMean : 'Toplam Net Ort.'}
                     stroke="#7C3AED"
                     strokeWidth={3}
                     dot={{ r: 5, fill: '#EC4899', strokeWidth: 2, stroke: '#fff' }}
@@ -582,7 +754,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <Area
                     type="monotone"
                     dataKey={classChartMetric}
-                    name={classChartMetric === 'avgLgs' ? 'LGS Ort.' : 'Toplam Net Ort.'}
+                    name={classChartMetric === 'avgLgs' ? pointMean : 'Toplam Net Ort.'}
                     stroke="#6366F1"
                     strokeWidth={2.5}
                     fill="url(#classAreaGrad)"
@@ -614,7 +786,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </PieChart>
               )}
             </ResponsiveContainer>
-          </div>
+          </div>}
         </section>
 
         {/* Chart 2: Subject Comparison (Colorful + Selectable Chart Types) */}
@@ -637,47 +809,69 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             />
           </div>
 
-          <div className="h-68 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className={subjectChartType === 'bar' ? 'h-72 w-full overflow-x-auto' : 'h-68 w-full'}>
+            <ResponsiveContainer width="100%" height="100%" minWidth={subjectChartType === 'bar' ? 312 : undefined}>
               {subjectChartType === 'bar' ? (
-                <BarChart data={subjectChartData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="ders" tick={{ fontSize: 11, fill: '#475569' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
-                  <Tooltip
-                    formatter={(val: unknown) =>
-                      typeof val === 'number' ? formatTrNumber(val, 2) : String(val ?? '')
-                    }
-                    labelFormatter={(_, payload) => payload?.[0]?.payload?.dersAd ?? ''}
-                    contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <BarChart
+                  data={subjectChartData}
+                  margin={{ top: 8, right: 6, left: 0, bottom: 4 }}
+                  barGap={2}
+                  barCategoryGap="9%"
+                  maxBarSize={38}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#CBD5E1" vertical={false} />
+                  <XAxis dataKey="ders" interval={0} tick={{ fontSize: 11, fontWeight: 600, fill: '#334155' }} />
+                  <YAxis width={28} tick={{ fontSize: 11, fill: '#475569' }} />
+                  <Legend content={
+                    <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 pt-1 text-[11px] text-slate-700">
+                      {[
+                        { label: compareExam ? 'Sonraki Deneme' : 'Okul Ort. Net', opacity: 1 },
+                        ...(compareExam ? [{ label: 'Önceki Deneme', opacity: 0.55 }] : []),
+                        { label: 'Genel Ort. Net', opacity: 0.22 },
+                      ].map(({ label, opacity }) => (
+                        <li key={label} className="flex items-center gap-1.5">
+                          <span className="relative h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-600" aria-hidden="true">
+                            <span className="absolute inset-0 bg-slate-700" style={{ opacity }} />
+                          </span>
+                          {label}
+                        </li>
+                      ))}
+                    </ul>
+                  } />
                   <Bar
                     dataKey="sonrakiOrt"
                     name={compareExam ? 'Sonraki Deneme' : 'Okul Ort. Net'}
-                    fill="#2563EB"
                     radius={[5, 5, 0, 0]}
                   >
-                    {!compareExam &&
-                      subjectChartData.map((entry) => (
-                        <Cell key={entry.ders} fill={entry.color} />
-                      ))}
+                    {subjectChartData.map((entry) => (
+                      <Cell key={entry.ders} fill={entry.color} />
+                    ))}
+                    <LabelList dataKey="sonrakiOrt" content={<ClassBarValue />} />
                   </Bar>
                   {compareExam && (
                     <Bar
                       dataKey="oncekiOrt"
                       name="Önceki Deneme"
-                      fill="#F97316"
+                      fillOpacity={0.55}
                       radius={[5, 5, 0, 0]}
-                    />
+                    >
+                      {subjectChartData.map((entry) => (
+                        <Cell key={entry.ders} fill={entry.color} stroke={entry.color} />
+                      ))}
+                      <LabelList dataKey="oncekiOrt" content={<ClassBarValue />} />
+                    </Bar>
                   )}
                   <Bar
                     dataKey="genelOrt"
                     name="Genel Ort. Net"
-                    fill="#A855F7"
-                    fillOpacity={0.45}
+                    fillOpacity={0.22}
                     radius={[5, 5, 0, 0]}
-                  />
+                  >
+                    {subjectChartData.map((entry) => (
+                      <Cell key={entry.ders} fill={entry.color} stroke={entry.color} />
+                    ))}
+                    <LabelList dataKey="genelOrt" content={<ClassBarValue />} />
+                  </Bar>
                 </BarChart>
               ) : subjectChartType === 'radar' ? (
                 <RadarChart data={subjectChartData} cx="50%" cy="50%" outerRadius="72%">
@@ -831,191 +1025,161 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </section>
       </div>
 
-      {/* Multi-Exam School Progression Chart (shown whenever 2+ exams exist) */}
-      {sortedExams.length >= 2 && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Denemeler Arası Okul Gelişim Grafiği (Önceki → Sonraki)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Tüm denemeler boyunca toplam net veya 6 dersin ayrı ayrı ilerleyişini takip edin.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setTrendMode('overall')}
-                  className={`rounded-md px-2.5 py-1 font-semibold ${
-                    trendMode === 'overall' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  Toplam Net
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTrendMode('subjects')}
-                  className={`rounded-md px-2.5 py-1 font-semibold ${
-                    trendMode === 'subjects' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  Ders Ders (6 Renk)
-                </button>
-              </div>
-              <ChartTypeSelector
-                value={trendChartType}
-                options={['area', 'line', 'bar']}
-                onChange={setTrendChartType}
-              />
-            </div>
-          </div>
-
-          <div className="h-68 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              {trendChartType === 'bar' ? (
-                <BarChart data={examTrendData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
-                  <Tooltip
-                    formatter={(val: unknown) =>
-                      typeof val === 'number' ? formatTrNumber(val, 2) : String(val ?? '')
-                    }
-                    contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  {trendMode === 'overall' ? (
-                    <>
-                      <Bar dataKey="okulNet" name="Okul Toplam Net" fill="#2563EB" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="genelNet" name="Genel Toplam Net" fill="#10B981" radius={[4, 4, 0, 0]} />
-                    </>
-                  ) : (
-                    SUBJECT_LIST.map((s) => (
-                      <Bar
-                        key={s.key}
-                        dataKey={s.key}
-                        name={s.label}
-                        fill={s.color}
-                        radius={[3, 3, 0, 0]}
-                      />
-                    ))
-                  )}
-                </BarChart>
-              ) : trendChartType === 'line' ? (
-                <LineChart data={examTrendData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
-                  <Tooltip
-                    formatter={(val: unknown) =>
-                      typeof val === 'number' ? formatTrNumber(val, 2) : String(val ?? '')
-                    }
-                    contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  {trendMode === 'overall' ? (
-                    <>
-                      <Line
-                        type="monotone"
-                        dataKey="okulNet"
-                        name="Okul Toplam Net"
-                        stroke="#2563EB"
-                        strokeWidth={3}
-                        dot={{ r: 5 }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="genelNet"
-                        name="Genel Toplam Net"
-                        stroke="#10B981"
-                        strokeWidth={2.5}
-                        strokeDasharray="4 4"
-                        dot={{ r: 4 }}
-                      />
-                    </>
-                  ) : (
-                    SUBJECT_LIST.map((s) => (
-                      <Line
-                        key={s.key}
-                        type="monotone"
-                        dataKey={s.key}
-                        name={s.label}
-                        stroke={s.color}
-                        strokeWidth={2.5}
-                        dot={{ r: 4 }}
-                      />
-                    ))
-                  )}
-                </LineChart>
-              ) : (
-                <AreaChart data={examTrendData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
-                  <Tooltip
-                    formatter={(val: unknown) =>
-                      typeof val === 'number' ? formatTrNumber(val, 2) : String(val ?? '')
-                    }
-                    contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  {trendMode === 'overall' ? (
-                    <>
-                      <Area
-                        type="monotone"
-                        dataKey="okulNet"
-                        name="Okul Toplam Net"
-                        stroke="#2563EB"
-                        fill="#3B82F6"
-                        fillOpacity={0.28}
-                        strokeWidth={2.5}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="genelNet"
-                        name="Genel Toplam Net"
-                        stroke="#10B981"
-                        fill="#34D399"
-                        fillOpacity={0.18}
-                        strokeWidth={2}
-                      />
-                    </>
-                  ) : (
-                    SUBJECT_LIST.map((s) => (
-                      <Area
-                        key={s.key}
-                        type="monotone"
-                        dataKey={s.key}
-                        name={s.label}
-                        stroke={s.color}
-                        fill={s.color}
-                        fillOpacity={0.14}
-                        strokeWidth={2}
-                      />
-                    ))
-                  )}
-                </AreaChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-        </section>
-      )}
-
-      {/* Detailed Class & Student Comparison Table (User-requested student names!) */}
-      <section className="rounded-xl border border-slate-200 bg-white">
-        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* All archived LGS exams; the selector below only changes the detail readout. */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Şube Karşılaştırma Tablosu (Ders Netleri ve Öğrenci İsimleri)
+            <h2 className="text-sm font-bold text-slate-900">
+              Denemeler Arası Okul Gelişim Grafiği (Önceki → Sonraki)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Şube ortalamalarının hemen altında tüm öğrencilerin isimleri ve ders netleri listelenir; öğrenciye tıklayarak detay kartını açabilirsiniz.
+            <p className="text-xs text-slate-500">
+              Arşivdeki tüm {lowerGrade ? "" : "LGS "}denemeler ({examTrendData.length}) sırasıyla gösteriliyor.
             </p>
           </div>
-
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]">
+              {([
+                ['overall', 'Toplam Net'],
+                ['lgs', point],
+                ['subjects', 'Ders Ders (6 Renk)'],
+              ] as const).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={trendMode === mode}
+                  onClick={() => setTrendMode(mode)}
+                  className={`deneme-segment rounded-md px-2.5 py-1 font-semibold ${
+                    trendMode === mode ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <ChartTypeSelector
+              value={trendChartType}
+              options={['area', 'line', 'bar']}
+              onChange={setTrendChartType}
+            />
+          </div>
+        </div>
+
+        <div className="h-72 w-full overflow-x-auto">
+          <ResponsiveContainer width="100%" height="100%" minWidth={trendMinWidth}>
+            <TrendChart
+              data={examTrendData}
+              margin={{
+                top: showTrendPointValues ? 26 : 8,
+                right: pairedTrendLabels ? 46 : showTrendPointValues ? 25 : 16,
+                left: pairedTrendLabels ? 12 : 0,
+                bottom: 4,
+              }}
+              {...(trendChartType === 'bar' ? { barGap: 2, barCategoryGap: '9%' } : {})}
+            >
+              {trendChartType === 'area' && (
+                <defs>
+                  {trendSeries.map(({ key, color }) => (
+                    <linearGradient key={key} id={`progress-fill-${trendGradientId}-${key}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor={color} stopOpacity={0.30} />
+                      <stop offset="100%" stopColor={color} stopOpacity={0.04} />
+                    </linearGradient>
+                  ))}
+                </defs>
+              )}
+              <CartesianGrid strokeDasharray="3 3" stroke="#CBD5E1" vertical={trendChartType !== 'bar'} />
+              <XAxis dataKey="name" interval={0}
+                padding={showTrendPointValues ? { left: 4, right: 4 } : undefined} tick={{ fontSize: 11, fontWeight: 600, fill: '#334155' }} />
+              <YAxis width={36} tick={{ fontSize: 11, fill: '#475569' }} />
+              {colorTrendBarsByExam ? (
+                <Legend content={
+                  <p className="pt-1 text-center text-[11px] text-slate-600">
+                    {trendSeries.length === 1
+                      ? `${trendSeries[0].label} · Renkler denemeleri gösterir`
+                      : 'Renkler denemeleri gösterir · Koyu: Okul · Açık: Genel'}
+                  </p>
+                } />
+              ) : (
+                <Legend wrapperStyle={{ fontSize: '11px' }} />
+              )}
+              {trendSeries.map(({ key, label, color }, index) =>
+                trendChartType === 'bar' ? (
+                  <Bar key={key} dataKey={key} name={label} fill={color} maxBarSize={40} radius={[4, 4, 0, 0]}>
+                    {colorTrendBarsByExam && examTrendData.map((exam) => (
+                      <Cell
+                        key={exam.id}
+                        fill={exam.examColor}
+                        fillOpacity={index === 0 ? 1 : 0.32}
+                        stroke={index === 0 ? undefined : exam.examColor}
+                      />
+                    ))}
+                    <LabelList dataKey={key} content={<ClassBarValue />} />
+                  </Bar>
+                ) : trendChartType === 'line' ? (
+                  <Line key={key} type="monotone" dataKey={key} name={label} stroke={color} strokeWidth={2.5} dot={{ r: 4, fill: color, stroke: '#FFFFFF', strokeWidth: 1.25 }}>
+                    {showTrendPointValues && (
+                      <LabelList
+                        dataKey={key}
+                        content={<TrendPointValue color={color} align={pairedTrendLabels ? (index === 0 ? 'left' : 'right') : 'center'} />}
+                      />
+                    )}
+                  </Line>
+                ) : (
+                  <Area key={key} type="monotone" dataKey={key} name={label} stroke={color} fill={`url(#progress-fill-${trendGradientId}-${key})`} fillOpacity={1} strokeWidth={2.5} dot={{ r: 4, fill: color, stroke: '#FFFFFF', strokeWidth: 1.25 }}>
+                    {showTrendPointValues && (
+                      <LabelList
+                        dataKey={key}
+                        content={<TrendPointValue color={color} align={pairedTrendLabels ? (index === 0 ? 'left' : 'right') : 'center'} />}
+                      />
+                    )}
+                  </Area>
+                )
+              )}
+            </TrendChart>
+          </ResponsiveContainer>
+        </div>
+
+        {trendExam && (
+          <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
+              Deneme değerleri
+              <select
+                value={trendExam.id}
+                onChange={(e) => setTrendExamId(e.target.value)}
+                className="min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
+              >
+                {examTrendData.map((ex) => (
+                  <option key={ex.id} value={ex.id}>{ex.name} · {ex.fullName}</option>
+                ))}
+              </select>
+            </label>
+            <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {trendSeries.map(({ key, label, color }) => (
+                <div key={key} className="flex items-baseline gap-1.5">
+                  <dt className="text-slate-600">{label}</dt>
+                  <dd className="font-bold tabular-nums" style={{ color: colorTrendBarsByExam ? trendExam.examColor : color }}>{formatTrNumber(trendExam[key] ?? undefined, 2)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+      </section>
+
+      {/* Detailed Class & Student Comparison Table (User-requested student names!) */}
+      <details className="group/class-table rounded-xl border border-slate-200 bg-white">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-5 py-4 text-left focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+          <span className="text-base font-bold text-slate-900">
+            Şube Karşılaştırma Tablosu (Ders Netleri ve Öğrenci İsimleri)
+          </span>
+          <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500 group-open/class-table:rotate-180" />
+        </summary>
+        <div className="hidden flex-col gap-3 border-y group-open/class-table:flex border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-500">
+            Öğrenci netlerini görmek için şubeye, öğrenci kartını görmek için ismine dokunun.
+          </p>
+
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {examPicker('Şube tablosu için deneme')}
+            {subjectPicker('Şube tablosu için ders')}
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
@@ -1030,7 +1194,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={toggleAllClasses}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`deneme-button inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 showStudentRows
                   ? 'border-slate-900 bg-slate-900 text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -1043,7 +1207,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => exportSchoolArchiveToExcel(state, activeExam?.id, compareExam?.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+              className="deneme-button inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               Excel (.xlsx)
@@ -1051,15 +1215,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] border-collapse text-left text-xs">
+        <div className="hidden overflow-x-auto group-open/class-table:block">
+          <table className={`w-full border-collapse text-left text-xs ${selectedClassSubject ? '' : 'min-w-[880px]'}`}>
             <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
               <tr>
                 <th className="sticky left-0 z-10 border-r border-slate-200 bg-slate-50 px-4 py-3">
                   Şube / Öğrenci Adı
                 </th>
                 <th className="px-3 py-3 text-right">Kişi / No</th>
-                {SUBJECT_LIST.map((s) => (
+                {tableSubjects.map((s) => (
                   <th key={s.key} className="px-2.5 py-3 text-right">
                     <span className="inline-flex items-center gap-1">
                       <span
@@ -1070,8 +1234,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </span>
                   </th>
                 ))}
-                <th className="bg-blue-50/60 px-3 py-3 text-right text-blue-900">Toplam Net</th>
-                <th className="px-4 py-3 text-right">LGS Puanı</th>
+                {!selectedClassSubject && <><th className="bg-blue-50/60 px-3 py-3 text-right text-blue-900">Toplam Net</th>
+                <th className="px-4 py-3 text-right">{point}</th></>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
@@ -1116,11 +1280,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <td className="px-3 py-2.5 text-right text-slate-600">
                         {row.studentCount} öğr.
                       </td>
-                      {SUBJECT_LIST.map((s) => {
-                        const diff = row.subjectNetDeltas[s.key];
+                      {tableSubjects.map((s) => {
+                        const diff = selectedClassSubject ? undefined : row.subjectNetDeltas[s.key];
                         return (
                           <td key={s.key} className="px-2.5 py-2.5 text-right text-slate-800">
-                            <div>{formatTrNumber(row.subjectNets[s.key], 2)}</div>
+                            <div>{formatTrNumber(selectedClassSubject ? classSubjectNets.get(row.sinif) ?? Number.NaN : row.subjectNets[s.key], 2)}</div>
                             {diff !== undefined && (
                               <div
                                 className={`text-[10px] ${
@@ -1133,7 +1297,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           </td>
                         );
                       })}
-                      <td className="bg-blue-50/40 px-3 py-2.5 text-right font-bold text-blue-800">
+                      {!selectedClassSubject && <><td className="bg-blue-50/40 px-3 py-2.5 text-right font-bold text-blue-800">
                         <div>{formatTrNumber(row.avgToplamNet, 2)}</div>
                         {row.avgNetDelta !== undefined && (
                           <div
@@ -1156,7 +1320,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             {formatTrDelta(row.avgLgsDelta, 1)} p
                           </div>
                         )}
-                      </td>
+                      </td></>}
                     </tr>
 
                     {/* Per-Student Rows Inside Each Class */}
@@ -1175,9 +1339,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           <td className="px-3 py-2 text-right text-[11px] text-slate-400">
                             #{st.numara}
                           </td>
-                          {SUBJECT_LIST.map((s) => {
+                          {tableSubjects.map((s) => {
                             const net = st.subjectNets[s.key];
-                            const diff = st.subjectNetDeltas[s.key];
+                            const diff = selectedClassSubject ? undefined : st.subjectNetDeltas[s.key];
                             return (
                               <td
                                 key={s.key}
@@ -1198,7 +1362,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                               </td>
                             );
                           })}
-                          <td className="bg-blue-50/20 px-3 py-2 text-right font-semibold text-blue-700">
+                          {!selectedClassSubject && <><td className="bg-blue-50/20 px-3 py-2 text-right font-semibold text-blue-700">
                             <span>{formatTrNumber(st.toplamNet, 2)}</span>
                             {st.toplamNetDelta !== undefined && (
                               <span
@@ -1212,7 +1376,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           </td>
                           <td className="px-4 py-2 text-right font-semibold text-slate-900">
                             {formatTrNumber(st.lgsPuan, 2)}
-                          </td>
+                          </td></>}
                         </tr>
                       ))}
                   </React.Fragment>
@@ -1221,7 +1385,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </tbody>
           </table>
         </div>
-      </section>
+      </details>
 
       {/* Top Performers & Risers */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
