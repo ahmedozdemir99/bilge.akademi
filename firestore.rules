@@ -343,15 +343,8 @@ service cloud.firestore {
     }
 
     function isDenemeImportClaim(uid, role) {
-      return isDenemeGoogleUser() && isOwner(uid) && !isAdmin() && role in ['student', 'teacher'] &&
+      return isDenemeGoogleUser() && isOwner(uid) && !isAdmin() && role == 'teacher' &&
         get(ownDenemeImportPath()).data.role == role && !existsAfter(ownDenemeImportPath());
-    }
-
-    function isDenemeImportedStudentLink(uid) {
-      let pending = get(ownDenemeImportPath()).data;
-      return isDenemeImportClaim(uid, 'student') &&
-        incoming().studentId == pending.studentId &&
-        incoming().studentNumber == pending.studentNumber && incoming().studentName == pending.studentName;
     }
 
     match /denemeHiddenApprovalAccounts/{uid} {
@@ -371,35 +364,21 @@ service cloud.firestore {
 
       function appliedImport() {
         let profile = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-        return profile.role == existing().role && (existing().role == 'teacher' || appliedStudentLink());
-      }
-
-      function appliedStudentLink() {
-        let link = getAfter(/databases/$(database)/documents/denemeStudentLinks/$(request.auth.uid)).data;
-        return link.studentId == existing().studentId &&
-          link.studentNumber == existing().studentNumber && link.studentName == existing().studentName;
+        return existing().role == 'teacher' && profile.role == 'teacher';
       }
 
       allow get: if isImportManager() || isImportRecipient();
       allow list: if isImportManager();
       allow create, update: if isImportManager() &&
         email.size() <= 160 && email == email.lower() && email.matches('^[^ @/]+@[^ @/]+[.][^ @/]+$') &&
-        incoming().updatedAt == request.time && (
-          (incoming().role == 'teacher' && incoming().keys().hasOnly(['role', 'updatedAt'])) ||
-          (incoming().role == 'student' && incoming().keys().hasOnly(['role', 'studentId', 'studentNumber', 'studentName', 'updatedAt']) &&
-            isValidId(incoming().studentId) && matchesDenemeStudent(incoming()))
-        );
+        incoming().updatedAt == request.time && incoming().role == 'teacher' &&
+        incoming().keys().hasOnly(['role', 'updatedAt']);
       allow delete: if isImportManager() || (isImportRecipient() && appliedImport());
     }
 
-    // Only Firebase administrators can activate the migration with a console or Admin SDK write.
+    // Keep the configuration document readable by older Deneme clients; it grants no access.
     match /denemeAccessConfig/studentPortal {
       allow get: if isDenemeGoogleUser();
-    }
-
-    function denemeStudentPortalEnabled() {
-      let config = /databases/$(database)/documents/denemeAccessConfig/studentPortal;
-      return exists(config) && get(config).data.get('enabled', false) == true;
     }
 
     function isDenemeTeacher() {
@@ -415,37 +394,14 @@ service cloud.firestore {
       allow get: if isDenemeGoogleUser() && (isOwner(uid) || isAdmin());
     }
 
+    // Old links are retained but no client may read, create, or change them.
     match /denemeStudentLinks/{uid} {
-      allow get: if isDenemeGoogleUser() && (isOwner(uid) || isAdmin());
-      function isValidLink() {
-        return isDenemeGoogleUser() && isValidId(uid) &&
-        incoming().keys().hasAll(['studentId', 'studentNumber', 'studentName']) &&
-        incoming().keys().hasOnly(['studentId', 'studentNumber', 'studentName']) &&
-        isValidId(incoming().studentId) && matchesDenemeStudent(incoming());
-      }
-      allow create: if isValidLink() && (isAdmin() || isDenemeImportedStudentLink(uid));
-      allow update: if isValidLink() && (
-        (isAdmin() && incoming().studentId == existing().studentId) || isDenemeImportedStudentLink(uid)
-      );
-      allow delete: if isDenemeGoogleUser() && isAdmin();
-    }
-
-    function matchesDenemeStudent(link) {
-      let student = get(/databases/$(database)/documents/denemeArchives/bilge_ortak_arsiv/students/$(link.studentId)).data;
-      return student.ownerId == 'bilge_ortak_arsiv' && student.id == link.studentId &&
-        student.numara == link.studentNumber && student.name == link.studentName;
-    }
-
-    function mayReadDenemeStudent(recordId) {
-      let link = get(/databases/$(database)/documents/denemeStudentLinks/$(request.auth.uid)).data;
-      return link.studentId == recordId && existing().id == recordId &&
-        existing().ownerId == 'bilge_ortak_arsiv' &&
-        existing().numara == link.studentNumber && existing().name == link.studentName;
+      allow read, write: if false;
     }
 
     function canAccessDenemeArchive(userId) {
       return userId == 'bilge_ortak_arsiv'
-        ? isDenemeGoogleUser() && (!denemeStudentPortalEnabled() || isDenemeTeacher())
+        ? isDenemeTeacher()
         : isVerifiedUser() && isOwner(userId);
     }
 
@@ -481,9 +437,7 @@ service cloud.firestore {
             incoming().updatedAt == request.time;
         }
 
-        allow get: if isArchiveRecord() ||
-          (userId == 'bilge_ortak_arsiv' && recordType == 'students' &&
-            isDenemeGoogleUser() && denemeStudentPortalEnabled() && mayReadDenemeStudent(recordId));
+        allow get: if isArchiveRecord();
         allow list: if isArchiveRecord();
         allow create: if isValidArchiveWrite() && incoming().createdAt == request.time;
         allow update: if isValidArchiveWrite() && incoming().createdAt == existing().createdAt;
