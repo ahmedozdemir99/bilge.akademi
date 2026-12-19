@@ -1,14 +1,16 @@
 import { GeneralOutcomeFollowup, type SaveGeneralOutcomes } from './GeneralOutcomeFollowup';
+import { summarizeSchoolOutcomes } from '../utils/outcomeFollowup';
 import { examPresentation } from '../utils/examPresentation';
 import type { LowerGrade } from '../types/exam';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
 import { ExamArchiveState, SubjectKey } from '../types/exam';
 import {
-  buildSchoolKazanimWeaknesses,
   formatTrNumber,
   getAttendedExams,
 } from '../utils/analytics';
+
+const successBadgePercent = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 1 });
 
 interface SchoolWeaknessViewProps {
   lowerGrade?: LowerGrade;
@@ -34,6 +36,7 @@ export const SchoolWeaknessView: React.FC<SchoolWeaknessViewProps> = ({
     return ordered.length > 0 ? ordered[ordered.length - 1].id : 'ALL';
   });
   const [selectedClass, setSelectedClass] = useState('ALL');
+  const [feedbackLimit, setFeedbackLimit] = useState(70);
   const [selectedSubject, setSelectedSubject] = useState<SubjectKey | 'ALL'>('ALL');
 
   const [supportMode, setSupportMode] = useState<'latest' | 'three' | 'all'>('three');
@@ -54,12 +57,10 @@ export const SchoolWeaknessView: React.FC<SchoolWeaknessViewProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'tr'));
   }, [state.students]);
 
-  const kazanimWeaknesses = useMemo(() => {
-    const all = buildSchoolKazanimWeaknesses(state, selectedClass, selectedExamId);
-    return selectedSubject === 'ALL'
-      ? all
-      : all.filter((k) => k.subject === selectedSubject);
-  }, [state, selectedClass, selectedSubject, selectedExamId]);
+  const { participantCount, outcomes: kazanimWeaknesses } = useMemo(
+    () => summarizeSchoolOutcomes(state, selectedClass, selectedExamId, selectedSubject),
+    [state, selectedClass, selectedSubject, selectedExamId],
+  );
 
   const subjectUrgentStudents = useMemo(() => {
     const subjects = selectedSubject === 'ALL' ? SUBJECT_LIST.map(s => s.key) : [selectedSubject];
@@ -146,7 +147,8 @@ export const SchoolWeaknessView: React.FC<SchoolWeaknessViewProps> = ({
       </div>
 
       <GeneralOutcomeFollowup key={selectedExamId+':'+selectedClass+':'+selectedSubject} state={state} lowerGrade={lowerGrade} examId={selectedExamId}
-        classroom={selectedClass} subject={selectedSubject} onSave={onSaveOutcomes}/>
+        classroom={selectedClass} subject={selectedSubject} onSave={onSaveOutcomes}
+        onReportSectionChange={setSelectedClass} reportLimit={feedbackLimit} onReportLimitChange={setFeedbackLimit}/>
       {/* Main 2-column Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Weakest Kazanımlar Table */}
@@ -155,8 +157,12 @@ export const SchoolWeaknessView: React.FC<SchoolWeaknessViewProps> = ({
             <h2 className="text-sm font-bold text-slate-900">
               En Düşük Başarılı Kazanımlar ({kazanimWeaknesses.length} Kazanım)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Son deneme verilerine göre en düşük ortalamadan en yükseğe sıralanmıştır.
+            <p aria-live="polite" className="mt-0.5 text-xs text-slate-500">
+              {selectedClass === 'ALL' ? 'Tüm şubeler' : selectedClass + ' şubesi'} · {participantCount} katılımcı
+              {selectedExamId === 'ALL' ? ' · Her öğrencinin son tamamladığı deneme' : ''}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Bir kazanımda birden fazla soru varsa, o kazanımın tüm kayıtlı sorularını doğru yapan öğrenci sayılır.
             </p>
           </div>
 
@@ -165,14 +171,16 @@ export const SchoolWeaknessView: React.FC<SchoolWeaknessViewProps> = ({
               Bu seçimde kazanım verisi yok. Kazanım tablosu içeren bir sonuç dosyası yükleyin veya soru sonuçlarını yukarıdan eşleştirin.
             </div>
           ) : (
-            <div className="max-h-[600px] overflow-y-auto">
+            <div key={selectedExamId+":"+selectedClass+":"+selectedSubject} className="max-h-[600px] overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
                   <tr>
                     <th className="px-4 py-2.5">Ders</th>
                     <th className="px-4 py-2.5">Kazanım</th>
-                    <th className="px-3 py-2.5 text-right">Eksik Öğrenci</th>
-                    <th className="px-4 py-2.5 text-right">Ort. Başarı</th>
+                    <th scope="col" className="w-28 px-1.5 py-2.5 text-center sm:w-32 sm:px-2">
+                      <span className="block">Başarı</span>
+                      <span className="block text-[10px] font-medium text-slate-600">Doğru / Katılan</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -181,22 +189,14 @@ export const SchoolWeaknessView: React.FC<SchoolWeaknessViewProps> = ({
                       <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-slate-700">
                         {SUBJECT_MAP[k.subject].shortLabel}
                       </td>
-                      <td className="px-4 py-2.5 text-slate-800">{k.text}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-slate-600 tabular-nums">
-                        {k.strugglingStudentCount} / {k.studentCount}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-bold tabular-nums">
-                        <span
-                          className={
-                            k.avgSuccessPct < 35
-                              ? 'text-red-700'
-                              : k.avgSuccessPct < 60
-                              ? 'text-amber-700'
-                              : 'text-emerald-700'
-                          }
-                        >
-                          %{k.avgSuccessPct}
-                        </span>
+                      <td className="px-3 py-2.5 text-slate-800 [overflow-wrap:anywhere] sm:px-4">{k.text}</td>
+                      <td className="px-1.5 py-2.5 text-center sm:px-2">
+                        <div className="inline-grid grid-cols-[repeat(2,3rem)] items-center gap-1 whitespace-nowrap tabular-nums">
+                          <span className="inline-flex h-5 w-full items-center justify-center rounded-md bg-blue-50 px-1.5 py-1 text-[11px] font-bold leading-none text-blue-900 ring-1 ring-inset ring-blue-200">
+                            {successBadgePercent.format(k.correctStudentCount / participantCount)}
+                          </span>
+                          <span className="inline-flex h-5 w-full items-center justify-center rounded-md bg-violet-50 px-1.5 py-1 text-[11px] font-bold leading-none text-violet-900 ring-1 ring-inset ring-violet-200">{k.correctStudentCount}/{participantCount}</span>
+                        </div>
                       </td>
                     </tr>
                   ))}
