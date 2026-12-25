@@ -609,6 +609,12 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Geçersiz istek yöntemi.' }, 405);
   }
 
+  // Other websites must not spend the server's AI quota from a visitor's browser.
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin) {
+    return jsonResponse({ error: 'Bu istek kabul edilmiyor.' }, 403);
+  }
+
   const apiKey = getApiKey(env);
   if (!apiKey) {
     return jsonResponse(
