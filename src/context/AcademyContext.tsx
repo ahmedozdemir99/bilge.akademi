@@ -267,6 +267,7 @@ interface AcademyContextValue {
   recordMathAttempt: (input: MathAttemptInput) => Promise<void>;
 
   saveAIConversationSummary: (moduleContext: string, title: string, lastPrompt: string, lastResponse: string) => Promise<void>;
+  deleteAIConversation: (id: string) => Promise<void>;
 
   // Demo Helpers
   seedDemoToFirestore: () => Promise<void>;
@@ -1632,6 +1633,33 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const deleteAIConversation = useCallback(
+    async (id: string) => {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+        notify('error', 'Sohbet silinemedi', 'Geçersiz sohbet kaydı.');
+        return;
+      }
+
+      if (!user) {
+        setDemoStore((prev) => ({
+          ...prev,
+          aiConversations: prev.aiConversations.filter((conversation) => conversation.id !== id),
+        }));
+        notify('success', 'Sohbet silindi', 'Kayıt listeden kaldırıldı.');
+        return;
+      }
+
+      const path = `aiConversations/${id}`;
+      try {
+        await deleteDoc(doc(db, 'aiConversations', id));
+        notify('success', 'Sohbet silindi', 'Kayıt Firestore hesabınızdan kaldırıldı.');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    },
+    [notify, user]
+  );
+
   const seedDemoToFirestore = useCallback(async () => {
     if (!user) {
       notify('info', 'Giriş Gerekli', 'Örnek verileri bulut hesabınıza aktarmak için Google ile giriş yapın.');
@@ -1819,6 +1847,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       recordQuizAttempt,
       recordMathAttempt,
       saveAIConversationSummary,
+      deleteAIConversation,
       seedDemoToFirestore,
       resetDemoData,
       toasts,
@@ -1870,6 +1899,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       recordQuizAttempt,
       resetDemoData,
       saveAIConversationSummary,
+      deleteAIConversation,
       seedDemoToFirestore,
       setActiveModule,
       setCompactMode,
