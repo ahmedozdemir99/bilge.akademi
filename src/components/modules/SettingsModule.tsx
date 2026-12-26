@@ -1,12 +1,9 @@
 import { CloudDataNotice } from '../ui/CloudDataNotice';
 import React, { useEffect, useState } from 'react';
 import {
-  Database,
-  Loader2,
   LogIn,
   LogOut,
   Moon,
-  RotateCcw,
   ShieldCheck,
   Sun,
 } from 'lucide-react';
@@ -24,7 +21,6 @@ export function SettingsModule() {
     retryProfile,
     teacherCloudStatus,
     retryTeacherData,
-    isDemoMode,
     setSignInOpen,
     signOutUser,
     updateProfileInfo,
@@ -33,8 +29,6 @@ export function SettingsModule() {
     workspaceView,
     compactMode,
     setCompactMode,
-    seedDemoToFirestore,
-    resetDemoData,
   } = useAcademy();
 
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
@@ -42,7 +36,6 @@ export function SettingsModule() {
   const [branch, setBranch] = useState(profile?.branch ?? 'Genel Eğitim');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaveMessage, setProfileSaveMessage] = useState('');
-  const [seeding, setSeeding] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
@@ -119,7 +112,7 @@ export function SettingsModule() {
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {user
                 ? `Hesap açık · ${user.email ?? user.displayName ?? 'Bilge Akademi'}${hasLinkedGoogle(user) ? ' · Google bağlı' : ''}`
-                : 'Şu anda yerel tarayıcı destekli Demo Modundasınız. Kalıcı bulut kayıtları için hesabınızla giriş yapın.'}
+                : 'Oturum açılmadı. Hesap işlemleri için giriş yapın.'}
             </p>
           </div>
           {user ? (
@@ -234,7 +227,7 @@ export function SettingsModule() {
 
           <div>
             <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-              {isDemoMode ? 'Demo Görünümü' : 'Hesap Görünümü'}
+              Hesap Görünümü
             </p>
             <WorkspaceRoleControl />
           </div>
@@ -288,7 +281,7 @@ export function SettingsModule() {
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Bu aktarım için doğrulanmış Bilge Akademi hesabı yeterlidir. Google Drive ve Ortak Deneme arşivi ayrı işlemlerdir ve Google hesabı bağlantısı gerektirir.
             Öğretmen verileri yalnızca onaylı öğretmen hesaplarında aktarılır. Yalnızca eksik kayıtlar eklenir; mevcut kayıtların üzerine yazılmaz.
-            Hazır demo örnekleri ve başka bir hesaba ait yerel kopyalar buluta yüklenmez.
+            Yerel arşivdeki kayıtlar yalnızca bu cihazda kalır; başka bir hesaba ait veriler buluta yüklenmez.
           </p>
           {canBackup ? (
             <div className="flex flex-wrap gap-3">
@@ -315,36 +308,7 @@ export function SettingsModule() {
         {user && workspaceView === 'teacher' && teacherCloudStatus !== 'ready' && (
           <CloudDataNotice status={teacherCloudStatus} onRetry={retryTeacherData} />
         )}
-        <div className="control-grid gap-3 pt-2">
-          {user && workspaceView === 'teacher' && (
-            <button
-              type="button"
-              disabled={seeding || teacherCloudStatus !== 'ready'}
-              onClick={async () => {
-                setSeeding(true);
-                try {
-                  await seedDemoToFirestore();
-                } finally {
-                  setSeeding(false);
-                }
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
-            >
-              {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4 text-teal-600" />}
-              <span>{seeding ? 'Yükleniyor...' : 'Örnek Sınıfları Firestore Hesabıma Ekle'}</span>
-            </button>
-          )}
-          {isDemoMode && (
-            <button
-              type="button"
-              onClick={resetDemoData}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4 text-gold-600" />
-              <span>Demo Örnek Verilerini Sıfırla</span>
-            </button>
-          )}
-        </div>
+
       </section>
     </div>
   );
