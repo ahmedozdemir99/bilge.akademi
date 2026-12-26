@@ -1,4 +1,4 @@
-import { ArrowRight, GraduationCap, LibraryBig, Presentation } from 'lucide-react';
+import { GraduationCap, LibraryBig, Presentation } from 'lucide-react';
 
 export type LoginEntry = 'student' | 'teacher';
 
