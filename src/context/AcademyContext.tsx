@@ -28,7 +28,6 @@ import {
   DEMO_TEACHER_ID,
 } from '../data/demoData';
 import type {
-  AIConversation,
   AttendanceRecord,
   AttendanceStatus,
   ExamType,
@@ -62,7 +61,6 @@ interface DemoStoreState {
   poems: PoemSummary[];
   quizAttempts: QuizAttemptSummary[];
   mathAttempts: MathAttemptSummary[];
-  aiConversations: AIConversation[];
 }
 
 function loadDemoStore(): DemoStoreState {
@@ -82,7 +80,6 @@ function loadDemoStore(): DemoStoreState {
           poems: Array.isArray(parsed.poems) ? parsed.poems : DEMO_POEMS,
           quizAttempts: Array.isArray(parsed.quizAttempts) ? parsed.quizAttempts : DEMO_QUIZ_ATTEMPTS,
           mathAttempts: Array.isArray(parsed.mathAttempts) ? parsed.mathAttempts : DEMO_MATH_ATTEMPTS,
-          aiConversations: Array.isArray(parsed.aiConversations) ? parsed.aiConversations : [],
         };
       }
     }
@@ -98,7 +95,6 @@ function loadDemoStore(): DemoStoreState {
     poems: DEMO_POEMS,
     quizAttempts: DEMO_QUIZ_ATTEMPTS,
     mathAttempts: DEMO_MATH_ATTEMPTS,
-    aiConversations: [],
   };
 }
 
@@ -232,7 +228,6 @@ interface AcademyContextValue {
   poems: PoemSummary[];
   quizAttempts: QuizAttemptSummary[];
   mathAttempts: MathAttemptSummary[];
-  aiConversations: AIConversation[];
   dataLoading: boolean;
   teacherCloudStatus: CloudStatus;
   profileIssue: FirestoreIssue | null;
@@ -266,8 +261,6 @@ interface AcademyContextValue {
   recordQuizAttempt: (input: QuizAttemptInput) => Promise<void>;
   recordMathAttempt: (input: MathAttemptInput) => Promise<void>;
 
-  saveAIConversationSummary: (moduleContext: string, title: string, lastPrompt: string, lastResponse: string) => Promise<void>;
-  deleteAIConversation: (id: string) => Promise<void>;
 
   // Demo Helpers
   seedDemoToFirestore: () => Promise<void>;
@@ -336,7 +329,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [cloudPoems, setCloudPoems] = useState<PoemSummary[]>([]);
   const [cloudQuizAttempts, setCloudQuizAttempts] = useState<QuizAttemptSummary[]>([]);
   const [cloudMathAttempts, setCloudMathAttempts] = useState<MathAttemptSummary[]>([]);
-  const [cloudAIConversations, setCloudAIConversations] = useState<AIConversation[]>([]);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -619,7 +611,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     setCloudPoems([]);
     setCloudQuizAttempts([]);
     setCloudMathAttempts([]);
-    setCloudAIConversations([]);
     setTeacherSync(null);
     if (!user) return;
     const uid = user.uid;
@@ -652,21 +643,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       (error) => console.warn('mathAttempts:', firestoreIssue(error))
     );
 
-    const unsubAI = onSnapshot(
-      query(collection(db, 'aiConversations'), where('ownerId', '==', uid)),
-      (snap) => {
-        setCloudAIConversations(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AIConversation, 'id'>) }))
-        );
-      },
-      (error) => console.warn('aiConversations:', firestoreIssue(error))
-    );
+
 
     return () => {
       unsubPoems();
       unsubQuizzes();
       unsubMath();
-      unsubAI();
     };
   }, [user]);
 
@@ -1592,74 +1574,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
-  const saveAIConversationSummary = useCallback(
-    async (moduleContext: string, title: string, lastPrompt: string, lastResponse: string) => {
-      const id = generateValidId('ai');
-      const safeTitle = title.trim().slice(0, 120) || 'Asistan Sohbeti';
-      const safeContext = moduleContext.trim().slice(0, 60) || 'Genel';
-
-      if (!user) {
-        const entry: AIConversation = {
-          id,
-          ownerId: DEMO_TEACHER_ID,
-          moduleContext: safeContext,
-          title: safeTitle,
-          lastPrompt: lastPrompt.slice(0, 1000),
-          lastResponse: lastResponse.slice(0, 4000),
-          createdAt: new Date().toISOString(),
-        };
-        setDemoStore((prev) => ({
-          ...prev,
-          aiConversations: [entry, ...prev.aiConversations].slice(0, 20),
-        }));
-        return;
-      }
-
-      const path = `aiConversations/${id}`;
-      try {
-        await setDoc(doc(db, 'aiConversations', id), {
-          ownerId: user.uid,
-          moduleContext: safeContext,
-          title: safeTitle,
-          lastPrompt: lastPrompt.slice(0, 1000),
-          lastResponse: lastResponse.slice(0, 4000),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, path);
-      }
-    },
-    [user]
-  );
-
-  const deleteAIConversation = useCallback(
-    async (id: string) => {
-      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
-        notify('error', 'Sohbet silinemedi', 'Geçersiz sohbet kaydı.');
-        return;
-      }
-
-      if (!user) {
-        setDemoStore((prev) => ({
-          ...prev,
-          aiConversations: prev.aiConversations.filter((conversation) => conversation.id !== id),
-        }));
-        notify('success', 'Sohbet silindi', 'Kayıt listeden kaldırıldı.');
-        return;
-      }
-
-      const path = `aiConversations/${id}`;
-      try {
-        await deleteDoc(doc(db, 'aiConversations', id));
-        notify('success', 'Sohbet silindi', 'Kayıt Firestore hesabınızdan kaldırıldı.');
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, path);
-      }
-    },
-    [notify, user]
-  );
-
   const seedDemoToFirestore = useCallback(async () => {
     if (!user) {
       notify('info', 'Giriş Gerekli', 'Örnek verileri bulut hesabınıza aktarmak için Google ile giriş yapın.');
@@ -1777,7 +1691,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       poems: DEMO_POEMS,
       quizAttempts: DEMO_QUIZ_ATTEMPTS,
       mathAttempts: DEMO_MATH_ATTEMPTS,
-      aiConversations: [],
     });
     notify('info', 'Demo verileri sıfırlandı', 'Ortaokul başlangıç örnek kayıtları geri yüklendi.');
   }, [notify]);
@@ -1821,7 +1734,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       poems: isDemoMode ? demoStore.poems : cloudPoems,
       quizAttempts: isDemoMode ? demoStore.quizAttempts : cloudQuizAttempts,
       mathAttempts: isDemoMode ? demoStore.mathAttempts : cloudMathAttempts,
-      aiConversations: isDemoMode ? demoStore.aiConversations : cloudAIConversations,
       dataLoading,
       teacherCloudStatus,
       profileIssue,
@@ -1846,8 +1758,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       deletePoem,
       recordQuizAttempt,
       recordMathAttempt,
-      saveAIConversationSummary,
-      deleteAIConversation,
       seedDemoToFirestore,
       resetDemoData,
       toasts,
@@ -1865,7 +1775,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       addStudent,
       assistantInitialContext,
       authLoading,
-      cloudAIConversations,
       cloudAttendance,
       cloudClasses,
       cloudGrades,
@@ -1898,8 +1807,6 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       recordMathAttempt,
       recordQuizAttempt,
       resetDemoData,
-      saveAIConversationSummary,
-      deleteAIConversation,
       seedDemoToFirestore,
       setActiveModule,
       setCompactMode,
