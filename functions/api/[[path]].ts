@@ -1,9 +1,20 @@
 import { formatPracticeForAnalysis } from '../../src/utils/practiceAnalysis';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+interface D1PreparedStatement {
+  bind(...values: Array<string | number>): D1PreparedStatement;
+  run<T = unknown>(): Promise<{ results?: T[] }>;
+}
+
+interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<Array<{ results?: T[] }>>;
+}
+
 interface PagesEnv {
   GEMINI_API_KEY?: string;
   'Gemini API Key'?: string;
+  AI_LIMITS?: D1Database;
 }
 
 interface PagesContext {
@@ -79,6 +90,53 @@ async function verifyFirebaseUser(request: Request): Promise<{ uid: string } | n
   } catch {
     return null;
   }
+}
+
+const AI_RATE_LIMITS = {
+  shortWindowMs: 10 * 60 * 1000,
+  shortWindowMax: 20,
+  dailyWindowMs: 24 * 60 * 60 * 1000,
+  dailyWindowMax: 150,
+} as const;
+
+async function consumeAIUsageLimit(
+  db: D1Database,
+  uid: string,
+  now = Date.now(),
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const shortStart = Math.floor(now / AI_RATE_LIMITS.shortWindowMs) * AI_RATE_LIMITS.shortWindowMs;
+  const dailyStart = Math.floor(now / AI_RATE_LIMITS.dailyWindowMs) * AI_RATE_LIMITS.dailyWindowMs;
+  const statement = (bucket: string, windowStart: number, max: number) =>
+    db.prepare(`INSERT INTO ai_usage_limits (uid, bucket, window_start, request_count)
+      VALUES (?, ?, ?, 1)
+      ON CONFLICT(uid, bucket, window_start) DO UPDATE
+      SET request_count = request_count + 1
+      WHERE request_count < ?
+      RETURNING request_count`).bind(uid, bucket, windowStart, max);
+
+  const results = await db.batch([
+    statement('10m', shortStart, AI_RATE_LIMITS.shortWindowMax),
+    statement('daily', dailyStart, AI_RATE_LIMITS.dailyWindowMax),
+  ]);
+  const shortAllowed = (results[0]?.results?.length ?? 0) > 0;
+  const dailyAllowed = (results[1]?.results?.length ?? 0) > 0;
+
+  if (!shortAllowed || !dailyAllowed) {
+    const nextWindow = !shortAllowed
+      ? shortStart + AI_RATE_LIMITS.shortWindowMs
+      : dailyStart + AI_RATE_LIMITS.dailyWindowMs;
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((nextWindow - now) / 1000)),
+    };
+  }
+
+  // Keep the small usage table bounded without adding work to every request.
+  if (now - dailyStart < 60_000) {
+    await db.prepare('DELETE FROM ai_usage_limits WHERE window_start < ?').bind(dailyStart).run();
+  }
+
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 function getApiKey(env: PagesEnv): string | null {
@@ -683,6 +741,29 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       const formatted = formatGeminiError(error);
       return jsonResponse({ error: formatted.message, code: formatted.code }, formatted.status, headers);
     }
+  }
+
+  if (!env.AI_LIMITS) {
+    return jsonResponse(
+      { error: 'Yapay zekâ kullanım sınırı şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.', code: 'RATE_LIMIT_UNAVAILABLE' },
+      503,
+    );
+  }
+
+  try {
+    const usage = await consumeAIUsageLimit(env.AI_LIMITS, firebaseUser.uid);
+    if (!usage.allowed) {
+      return jsonResponse(
+        { error: 'Kullanım sınırına ulaştınız. Belirtilen süre geçince yeniden deneyin.', code: 'RATE_LIMITED' },
+        429,
+        { 'Retry-After': String(usage.retryAfterSeconds), 'Cache-Control': 'no-store' },
+      );
+    }
+  } catch {
+    return jsonResponse(
+      { error: 'Kullanım sınırı denetlenemedi. Güvenlik için istek işleme alınmadı.', code: 'RATE_LIMIT_CHECK_FAILED' },
+      503,
+    );
   }
 
   const body = await readJsonBody(request);
