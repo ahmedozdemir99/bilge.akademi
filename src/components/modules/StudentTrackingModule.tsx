@@ -587,8 +587,7 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
             type="button"
             onClick={() => { window.location.assign(LIVE_DENEME_ANALYSIS_URL); }}
             aria-pressed={activeTab === 'deneme-analysis'}
-            className="flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-gold-500 text-navy-950 hover:bg-gold-400 transition-colors cursor-pointer whitespace-nowrap"
-            style={{ backgroundColor: "#0B1F3A", color: "#FFFFFF", opacity: 1, boxShadow: "0 0 12px rgba(11,31,58,.22)" }}
+            className="flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg border-2 border-gold-600 bg-gold-500 text-navy-950 shadow-md hover:bg-gold-400 hover:shadow-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <BarChart3 className="w-3.5 h-3.5" />
             <span>Deneme Analizi</span>
