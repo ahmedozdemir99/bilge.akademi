@@ -104,11 +104,6 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
   } = useAcademy();
 
   const recordsReady = teacherCloudStatus === 'ready';
-  const [denemeFlashOn, setDenemeFlashOn] = useState(false);
-  useEffect(() => {
-    const interval = window.setInterval(() => setDenemeFlashOn((value) => !value), 600);
-    return () => window.clearInterval(interval);
-  }, []);
   const [activeTab, setActiveTab] = useState<TrackingTab>(initialArchive || initialImport ? 'archive' : initialAnalysis ? 'deneme-analysis' : 'students');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   useEffect(() => {
@@ -593,7 +588,7 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
             onClick={() => { window.location.assign(LIVE_DENEME_ANALYSIS_URL); }}
             aria-pressed={activeTab === 'deneme-analysis'}
             className="flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-gold-500 text-navy-950 hover:bg-gold-400 transition-colors cursor-pointer whitespace-nowrap"
-            style={{ backgroundColor: denemeFlashOn ? "#7F1D3A" : "#0B1F3A", color: "#FFFFFF", opacity: 1, boxShadow: denemeFlashOn ? "0 0 18px rgba(127,29,58,.45)" : "0 0 18px rgba(11,31,58,.35)", transition: "background-color 250ms, box-shadow 250ms" }}
+            style={{ backgroundColor: "#0B1F3A", color: "#FFFFFF", opacity: 1, boxShadow: "0 0 12px rgba(11,31,58,.22)" }}
           >
             <BarChart3 className="w-3.5 h-3.5" />
             <span>Deneme Analizi</span>
