@@ -1,3 +1,4 @@
+import { authenticatedAIRequest } from '../../lib/aiRequest';
 import { WorkshopLinks } from './workshop/WorkshopLinks';
 import React, { useState } from 'react';
 import {
@@ -47,7 +48,7 @@ export function EnglishModule() {
     setAiInput('');
     setAiLoading(true);
     try {
-      const response = await fetch('/api/ai/assistant', {
+      const response = await authenticatedAIRequest('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
