@@ -1,3 +1,4 @@
+import { authenticatedAIRequest } from '../../lib/aiRequest';
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Bot, Loader2, RotateCcw, Send, ShieldCheck } from 'lucide-react';
 import { useAcademy } from '../../context/AcademyContext';
@@ -84,7 +85,7 @@ export function AIAssistantModule() {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/ai/assistant', {
+      const response = await authenticatedAIRequest('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
