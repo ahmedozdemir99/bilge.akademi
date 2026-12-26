@@ -1,6 +1,6 @@
 import { authenticatedAIRequest } from '../../lib/aiRequest';
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Bot, Loader2, RotateCcw, Send, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Bot, Loader2, RotateCcw, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAcademy } from '../../context/AcademyContext';
 import type { AIChatMessage } from '../../types/academy';
 
@@ -37,6 +37,7 @@ export function AIAssistantModule() {
     aiConversations,
     notify,
     saveAIConversationSummary,
+    deleteAIConversation,
   } = useAcademy();
 
   const [selectedContext, setSelectedContext] = useState(assistantInitialContext || 'Genel Platform');
@@ -311,13 +312,28 @@ export function AIAssistantModule() {
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {aiConversations.slice(0, 5).map((conv) => (
-                  <li key={conv.id} className="py-2.5 first:pt-0 last:pb-0">
-                    <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-                      {conv.title}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      {conv.moduleContext}
-                    </p>
+                  <li key={conv.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+                        {conv.title}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {conv.moduleContext}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`“${conv.title}” sohbet kaydını kalıcı olarak silmek istiyor musunuz?`)) {
+                          void deleteAIConversation(conv.id);
+                        }
+                      }}
+                      aria-label={`“${conv.title}” sohbetini sil`}
+                      title="Sohbeti sil"
+                      className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </li>
                 ))}
               </ul>
