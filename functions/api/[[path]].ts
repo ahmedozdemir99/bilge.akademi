@@ -132,7 +132,7 @@ function formatGeminiError(rawOrErr: unknown): { status: number; message: string
       status: 429,
       code: 'QUOTA_EXHAUSTED',
       message:
-        'Yapay zekâ kullanım kotası geçici olarak doldu. Lütfen kısa bir süre bekleyip tekrar deneyin.',
+        'Gemini API anahtarının kullanım kotası veya hız sınırı doldu (429). Başka modele otomatik geçiş bunu çözmez; kota yenilendiğinde yeniden deneyin veya Google AI Studio > Usage bölümünden ilgili proje ve model kotasını kontrol edin.',
     };
   }
   if (isModelNotFoundError(raw)) {
@@ -434,13 +434,14 @@ async function generateResilient(
         } catch (retryErr) {
           lastError = retryErr;
           const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-          if (isPermanentError(retryMsg)) throw retryErr;
+          if (isPermanentError(retryMsg) || isQuotaError(retryMsg)) throw retryErr;
           if (isModelNotFoundError(retryMsg)) sawModelNotFound = true;
           continue;
         }
       }
 
-      if (isPermanentError(msg)) {
+      if (isPermanentError(msg) || isQuotaError(msg)) {
+        // Quota is project/API-key scoped; trying another model only burns more requests.
         throw err;
       }
       if (isModelNotFoundError(msg)) {
@@ -476,7 +477,7 @@ async function generateResilient(
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (isPermanentError(msg)) throw err;
+        if (isPermanentError(msg) || isQuotaError(msg)) throw err;
         lastError = err;
       }
     }
