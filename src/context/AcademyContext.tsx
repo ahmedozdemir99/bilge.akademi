@@ -340,7 +340,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   // Teacher access requires an approved profile; Firebase sign-in alone is not authorization.
-  const isDemoMode = !user && !authLoading;
+  const isDemoMode = false;
   const isBootstrapAdmin = user?.emailVerified === true && user.email?.trim().toLowerCase() === 'ahmedkadiri99@gmail.com';
   const isTeacherAccount = user !== null && user.emailVerified === true && (profile?.role === 'teacher' || profile?.role === 'admin');
   const workspaceView: WorkspaceView = authLoading

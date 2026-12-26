@@ -1,3 +1,4 @@
+import { authenticatedAIRequest } from '../../lib/aiRequest';
 import { hasLinkedGoogle } from '../../utils/backupAccess';
 import { CloudDataNotice } from '../ui/CloudDataNotice';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -430,7 +431,7 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
     setClassAI(null);
     const targetClass = analyticsClassId === 'all' ? null : classMap.get(analyticsClassId);
     try {
-      const response = await fetch('/api/ai/class-analysis', {
+      const response = await authenticatedAIRequest('/api/ai/class-analysis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

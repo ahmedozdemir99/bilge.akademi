@@ -1,3 +1,4 @@
+import { authenticatedAIRequest } from '../../lib/aiRequest';
 import { WorkshopLinks } from './workshop/WorkshopLinks';
 import React, { useMemo, useState } from 'react';
 import {
@@ -137,7 +138,7 @@ export function HistoryAtlasModule() {
     setTutorLoading(true);
     setTutorError('');
     try {
-      const response = await fetch('/api/ai/history-tutor', {
+      const response = await authenticatedAIRequest('/api/ai/history-tutor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

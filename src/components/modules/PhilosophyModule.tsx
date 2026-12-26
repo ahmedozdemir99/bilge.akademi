@@ -1,3 +1,4 @@
+import { authenticatedAIRequest } from '../../lib/aiRequest';
 import { WorkshopLinks } from './workshop/WorkshopLinks';
 import { useMemo, useState } from 'react';
 import {
@@ -120,7 +121,7 @@ export function PhilosophyModule() {
     setCompareLoading(true);
     setAiComparison(null);
     try {
-      const res = await fetch('/api/ai/philosopher-compare', {
+      const res = await authenticatedAIRequest('/api/ai/philosopher-compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -162,7 +163,7 @@ export function PhilosophyModule() {
     setDialogueLoading(true);
 
     try {
-      const res = await fetch('/api/ai/socratic-dialogue', {
+      const res = await authenticatedAIRequest('/api/ai/socratic-dialogue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -216,7 +217,7 @@ export function PhilosophyModule() {
     setOpenLoading(true);
     setOpenFeedback('');
     try {
-      const res = await fetch('/api/ai/socratic-dialogue', {
+      const res = await authenticatedAIRequest('/api/ai/socratic-dialogue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

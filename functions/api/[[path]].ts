@@ -1,4 +1,5 @@
 import { formatPracticeForAnalysis } from '../../src/utils/practiceAnalysis';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 interface PagesEnv {
   GEMINI_API_KEY?: string;
@@ -45,10 +46,39 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       ...(extraHeaders ?? {}),
     },
   });
+}
+
+async function verifyFirebaseUser(request: Request): Promise<{ uid: string } | null> {
+  const authorization = request.headers.get('Authorization') ?? '';
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
+  const idToken = match?.[1]?.trim();
+  if (!idToken || idToken.length > 8192 || !firebaseConfig.apiKey) return null;
+
+  try {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(6000),
+      },
+    );
+    if (!response.ok) return null;
+
+    const payload = await response.json() as {
+      users?: Array<{ localId?: string; emailVerified?: boolean; disabled?: boolean }>;
+    };
+    const user = payload.users?.[0];
+    if (!user?.localId || user.emailVerified !== true || user.disabled === true) return null;
+    return { uid: user.localId };
+  } catch {
+    return null;
+  }
 }
 
 function getApiKey(env: PagesEnv): string | null {
@@ -522,7 +552,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       },
     });
   }
@@ -614,6 +644,15 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const origin = request.headers.get('Origin');
   if (origin && origin !== url.origin) {
     return jsonResponse({ error: 'Bu istek kabul edilmiyor.' }, 403);
+  }
+
+  const firebaseUser = await verifyFirebaseUser(request);
+  if (!firebaseUser) {
+    return jsonResponse(
+      { error: 'Yapay zekâ hizmeti için doğrulanmış hesabınızla giriş yapın.', code: 'AUTH_REQUIRED' },
+      401,
+      { 'WWW-Authenticate': 'Bearer' },
+    );
   }
 
   const apiKey = getApiKey(env);
