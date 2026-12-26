@@ -78,7 +78,6 @@ function BilgeAkademiRouter() {
 function AcademySession() {
   const { authLoading, user, setSignInOpen } = useAcademy();
   const [loginEntry, setLoginEntry] = useState<LoginEntry>();
-  const demoRequested = new URLSearchParams(window.location.search).get('demo') === '1';
 
   if (authLoading) {
     return <main className="grid min-h-dvh place-items-center bg-slate-50 text-slate-700 dark:bg-slate-950 dark:text-slate-200">
@@ -88,30 +87,22 @@ function AcademySession() {
 
   return (
     <>
-      {(!user && !demoRequested) || (user && demoRequested) ? (
-        <AcademyEntry demoSignedIn={Boolean(user && demoRequested)} onSelect={(entry) => {
+      {!user ? (
+        <AcademyEntry onSelect={(entry) => {
           setLoginEntry(entry);
           setSignInOpen(true);
         }} />
       ) : (
-        <>
-          {demoRequested && (
-            <aside aria-label="Tanıtım modu" className="bg-indigo-950 px-4 py-2 text-center text-sm text-indigo-100">
-              Örnek verilerle tanıtım · <a href="/" className="font-semibold underline underline-offset-2">Giriş ekranına dön</a>
-            </aside>
-          )}
-          <AppShell>
-            <ModuleArea />
-          </AppShell>
-        </>
+        <AppShell>
+          <ModuleArea />
+        </AppShell>
       )}
-      <SignInDialog entry={demoRequested ? undefined : loginEntry} />
+      <SignInDialog entry={loginEntry} />
       <GoogleSignInDialog />
       <ToastContainer />
     </>
   );
 }
-
 export default function App() {
   return (
     <ErrorBoundary>
