@@ -43,7 +43,7 @@ export function SettingsModule() {
 
   const runBackup = async (direction: 'upload' | 'download') => {
     if (!user || !canBackup || syncing) return;
-    if (direction === 'download' && !window.confirm('Buluttaki eksik kayıtlar bu tarayıcının yerel demo arşivine kopyalanır. Bu kopya oturum kapatıldığında da görülebilir. Yalnızca kişisel cihazda devam edin. Devam edilsin mi?')) return;
+    if (direction === 'download' && !window.confirm('Buluttaki eksik kayıtlar bu cihazdaki yerel arşive kopyalanır. Bu kayıtları buluta aktarmak için aynı hesapla yeniden giriş yapmanız gerekir. Yalnızca kişisel cihazda devam edin. Devam edilsin mi?')) return;
     setSyncing(true);
     setSyncMessage('');
     try {
