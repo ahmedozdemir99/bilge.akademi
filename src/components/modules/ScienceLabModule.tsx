@@ -1,3 +1,4 @@
+import { authenticatedAIRequest } from '../../lib/aiRequest';
 import { WorkshopLinks } from './workshop/WorkshopLinks';
 import React, { useMemo, useState } from 'react';
 import {
@@ -62,7 +63,7 @@ export function ScienceLabModule() {
     setAiLoading(true);
     setAiAnswer('');
     try {
-      const response = await fetch('/api/ai/assistant', {
+      const response = await authenticatedAIRequest('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
