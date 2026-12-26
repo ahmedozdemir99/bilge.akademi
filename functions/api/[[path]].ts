@@ -54,7 +54,7 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
 
 async function verifyFirebaseUser(request: Request): Promise<{ uid: string } | null> {
   const authorization = request.headers.get('Authorization') ?? '';
-  const match = /^Bearer\\s+(.+)$/i.exec(authorization);
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
   const idToken = match?.[1]?.trim();
   if (!idToken || idToken.length > 8192 || !firebaseConfig.apiKey) return null;
 
@@ -552,7 +552,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       },
     });
   }
