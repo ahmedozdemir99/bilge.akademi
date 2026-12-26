@@ -100,7 +100,9 @@ function isPermanentGeminiError(err: unknown): boolean {
   return (
     msg.includes('API_KEY_INVALID') ||
     msg.includes('PERMISSION_DENIED') ||
-    msg.includes('INVALID_ARGUMENT')
+    msg.includes('INVALID_ARGUMENT') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('429')
   );
 }
 
