@@ -5,6 +5,7 @@ import {
   Bot,
   Calculator,
   Compass,
+  Download,
   Feather,
   FlaskConical,
   GraduationCap,
@@ -61,6 +62,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     workspaceView,
     setSignInOpen,
     signOutUser,
+    classes,
+    students,
+    grades,
+    attendance,
+    practiceExams,
+    dataLoading,
+    teacherCloudStatus,
   } = useAcademy();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -339,6 +347,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Zone 3: Theme Toggle + Primary Action */}
           <div className="flex max-w-[50%] items-center gap-2 shrink-0">
+            {user && profile && (profile.role === 'teacher' || profile.role === 'admin') && workspaceView === 'teacher' && (
+              <button
+                type="button"
+                disabled={dataLoading || teacherCloudStatus !== 'ready'}
+                title="Kişisel öğrenci bilgileri içermeyen özet aktarımı"
+                onClick={() => {
+                  const payload = {
+                    protocol: 'dijital-evren.bridge',
+                    version: 1,
+                    appId: 'bilge-akademi',
+                    requestId: `bilge-${Date.now().toString(36)}`,
+                    exportedAt: new Date().toISOString(),
+                    records: [{
+                      id: 'teacher-summary',
+                      type: 'education.summary',
+                      privacy: 'general',
+                      data: {
+                        classCount: classes.length,
+                        studentCount: students.length,
+                        gradeRecordCount: grades.length,
+                        attendanceRecordCount: attendance.length,
+                        practiceExamRecordCount: practiceExams.length,
+                      },
+                    }],
+                  };
+                  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'bilge-akademi-ozet-aktarim-v1.json';
+                  link.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="hidden sm:inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-teal-200 px-2.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+              >
+                <Download className="size-4" />
+                <span className="hidden xl:inline">Özet Aktar</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
