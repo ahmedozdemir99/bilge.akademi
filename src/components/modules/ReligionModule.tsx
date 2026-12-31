@@ -29,6 +29,7 @@ import { RELIGION_TEST_PACKS } from '../../data/tests/religionTestsData';
 import { generateOrGetStudioWav, playStudioAudio, speakInstant, stopAllSpeech } from '../../utils/englishAudio';
 import { MultiTestQuizEngine } from '../ui/MultiTestQuizEngine';
 import { WorshipAnimationsLab } from './religion/WorshipAnimationsLab';
+import { useKalici } from '../../useKalici';
 
 type ReligionTab = 'worship' | 'stories' | 'surahs' | 'tests' | 'ai-tutor';
 
@@ -67,7 +68,7 @@ const AI_QUICK_QUESTIONS = [
 
 export function ReligionModule() {
   const { recordQuizAttempt, workspaceView, notify } = useAcademy();
-  const [activeTab, setActiveTab] = useState<ReligionTab>('worship');
+  const [activeTab, setActiveTab] = useKalici<ReligionTab>('religion', 'worship');
   const [stopWorshipAudioSignal, setStopWorshipAudioSignal] = useState(0);
 
   // Stories state

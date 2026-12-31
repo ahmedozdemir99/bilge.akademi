@@ -50,6 +50,7 @@ import { computePracticeExamTotals } from '../utils/exportUtils';
 import { buildBulkPlan, bulkRecordId, type BulkInput } from '../utils/bulkStudentRecords';
 
 import { DEMO_STORAGE_KEY, watchDemoBackup } from '../utils/demoBackupSync';
+import { useKalici } from '../useKalici';
 const THEME_STORAGE_KEY = 'bilge_akademi_theme_v1';
 
 interface DemoStoreState {
@@ -279,8 +280,8 @@ export function isModuleAvailable(module: ModuleId, view: WorkspaceView): boolea
 }
 
 export function AcademyProvider({ children }: { children: React.ReactNode }) {
-  const [selectedModule, setModule] = useState<ModuleId>('home');
-  const [workshopActivityId, setWorkshopActivityId] = useState<ActivityId | null>(null);
+  const [selectedModule, setModule] = useKalici<ModuleId>('module', 'home');
+  const [workshopActivityId, setWorkshopActivityId] = useKalici<ActivityId | null>('activity', null);
   const openWorkshopActivity = useCallback((id: ActivityId) => {
     setWorkshopActivityId(id);
     setModule('activity-workshop');
@@ -357,8 +358,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   }, [workspaceView]);
 
   useEffect(() => {
+    // Oturum ve profil yüklenmeden karar verilmez; yenilemede öğretmen sayfası kaybolmasın.
+    if (authLoading || (user && !profile)) return;
     setModule((module) => isModuleAvailable(module, workspaceView) ? module : 'home');
-  }, [workspaceView]);
+  }, [workspaceView, authLoading, user, profile]);
 
   const notify = useCallback((type: ToastItem['type'], title: string, description?: string) => {
     const id = generateValidId('toast');

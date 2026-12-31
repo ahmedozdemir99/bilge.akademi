@@ -32,6 +32,7 @@ import {
   HistoryWisdomPanel,
   SultansGalleryPanel,
 } from './history/HistoryRichSections';
+import { useKalici } from '../../useKalici';
 
 type HistoryTab =
   | 'campaigns'
@@ -68,7 +69,7 @@ const CATEGORY_FILL: Record<HistoricalEvent['category'], string> = {
 
 export function HistoryAtlasModule() {
   const { recordQuizAttempt, notify } = useAcademy();
-  const [activeTab, setActiveTab] = useState<HistoryTab>('campaigns');
+  const [activeTab, setActiveTab] = useKalici<HistoryTab>('history', 'campaigns');
 
   // Timeline & Event inspection
   const [scopeFilter, setScopeFilter] = useState<'all' | 'turkish' | 'world'>('all');

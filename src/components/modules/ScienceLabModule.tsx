@@ -22,6 +22,7 @@ import { MultiTestQuizEngine } from '../ui/MultiTestQuizEngine';
 import { DnaGeneticsLabPanel } from './science/DnaGeneticsLabPanel';
 import { InteractiveExperimentsLab } from './science/InteractiveExperimentsLab';
 import { PeriodicTableBohrPanel } from './science/PeriodicTableBohrPanel';
+import { useKalici } from '../../useKalici';
 
 type ScienceTab =
   | 'experiments'
@@ -40,7 +41,7 @@ const SCIENCE_AI_PROMPTS = [
 
 export function ScienceLabModule() {
   const { recordQuizAttempt, workspaceView, notify } = useAcademy();
-  const [activeTab, setActiveTab] = useState<ScienceTab>('experiments');
+  const [activeTab, setActiveTab] = useKalici<ScienceTab>('science', 'experiments');
 
   // Stories & Safe Experiments filters
   const [fieldFilter, setFieldFilter] = useState<string>('Tümü');

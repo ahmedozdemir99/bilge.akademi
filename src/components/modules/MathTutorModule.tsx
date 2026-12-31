@@ -37,6 +37,7 @@ import { Geometry3DNetLab } from './math/Geometry3DNetLab';
 import { MathEncyclopediaPanel } from './math/MathEncyclopediaPanel';
 import { OneWordOneOperationGame } from './math/OneWordOneOperationGame';
 import { VisualProofsLab } from './math/VisualProofsLab';
+import { useKalici } from '../../useKalici';
 
 type MathTab = 'proofs' | 'game' | 'encyclopedia' | 'tests' | 'solver' | 'graphs' | 'exercises';
 type GraphMode = 'geometry' | 'linear' | 'coordinate';
@@ -104,7 +105,7 @@ const SAMPLE_PROBLEMS = [
 
 export function MathTutorModule() {
   const { recordMathAttempt, recordQuizAttempt, mathAttempts, notify } = useAcademy();
-  const [activeTab, setActiveTab] = useState<MathTab>('proofs');
+  const [activeTab, setActiveTab] = useKalici<MathTab>('math', 'proofs');
 
   // 1. 6-Step Solver State
   const [solverTopic, setSolverTopic] = useState<string>(MATH_TOPICS[0]);

@@ -16,6 +16,7 @@ import { stopAllSpeech } from '../../utils/englishAudio';
 import { MultiTestQuizEngine } from '../ui/MultiTestQuizEngine';
 import { EnglishAudioLabPanel } from './english/EnglishAudioLabPanel';
 import { EnglishVocabAndBuilderPanel } from './english/EnglishVocabAndBuilderPanel';
+import { useKalici } from '../../useKalici';
 
 type EnglishTab = 'listening' | 'vocab' | 'grammar' | 'tests' | 'ai-tutor';
 
@@ -28,7 +29,7 @@ const AI_QUICK_PROMPTS = [
 
 export function EnglishModule() {
   const { recordQuizAttempt, workspaceView, notify } = useAcademy();
-  const [activeTab, setActiveTab] = useState<EnglishTab>('listening');
+  const [activeTab, setActiveTab] = useKalici<EnglishTab>('english', 'listening');
 
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);

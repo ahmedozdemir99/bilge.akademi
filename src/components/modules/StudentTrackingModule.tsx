@@ -71,6 +71,7 @@ import { TrialImporter } from '../../trial-import/TrialImporter';
 import { CLASS_KINDS, classKind } from '../../utils/classKinds';
 import { ExamNetTrend } from './student-tracking/ExamNetTrend';
 import { StudentProfileView } from './student-tracking/StudentProfileView';
+import { useKalici } from '../../useKalici';
 
 const LIVE_DENEME_ANALYSIS_URL = 'https://deneme-analiz-amk.pages.dev/';
 
@@ -105,7 +106,7 @@ export function StudentTrackingModule({ initialAnalysis = false, initialArchive 
   } = useAcademy();
 
   const recordsReady = teacherCloudStatus === 'ready';
-  const [activeTab, setActiveTab] = useState<TrackingTab>(initialArchive || initialImport ? 'archive' : initialAnalysis ? 'deneme-analysis' : 'students');
+  const [activeTab, setActiveTab] = useKalici<TrackingTab>(initialArchive || initialImport || initialAnalysis ? 'tracking-direct' : 'tracking', initialArchive || initialImport ? 'archive' : initialAnalysis ? 'deneme-analysis' : 'students');
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   useEffect(() => {
     if (initialAnalysis) window.location.replace(LIVE_DENEME_ANALYSIS_URL);

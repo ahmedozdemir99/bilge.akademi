@@ -30,6 +30,7 @@ import { PHILOSOPHY_TEST_PACKS } from '../../data/tests/philosophyTestsData';
 import { triggerPrintReport } from '../../utils/exportUtils';
 import { MultiTestQuizEngine } from '../ui/MultiTestQuizEngine';
 import { PhilosophyThoughtExperimentsPanel } from './philosophy/PhilosophyThoughtExperimentsPanel';
+import { useKalici } from '../../useKalici';
 
 type PhilosophyTab = 'library' | 'experiments' | 'compare' | 'socratic' | 'quiz';
 
@@ -51,7 +52,7 @@ interface SocraticMessage {
 
 export function PhilosophyModule() {
   const { recordQuizAttempt, notify } = useAcademy();
-  const [activeTab, setActiveTab] = useState<PhilosophyTab>('library');
+  const [activeTab, setActiveTab] = useKalici<PhilosophyTab>('philosophy', 'library');
 
   // Tab 1: Library & Philosophers
   const [selectedEra, setSelectedEra] = useState<'ALL' | PhilosophyEra>('ALL');

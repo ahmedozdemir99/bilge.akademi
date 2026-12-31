@@ -32,6 +32,7 @@ import { ConfirmDialog } from '../ui/Modal';
 import { MultiTestQuizEngine } from '../ui/MultiTestQuizEngine';
 import { LiteratureTreasuryPanel } from './literature/LiteratureTreasuryPanel';
 import { PoemVoiceRecorder } from './literature/PoemVoiceRecorder';
+import { useKalici } from '../../useKalici';
 
 type LiteratureTab = 'treasury' | 'editor' | 'recorder' | 'generator' | 'library' | 'quiz';
 type LibrarySubTab = 'periods' | 'movements' | 'authors' | 'devices' | 'works';
@@ -51,7 +52,7 @@ const POEM_GENRES = ['Lirik', 'Epik', 'Pastoral', 'Didaktik', 'Satirik', 'Dramat
 export function LiteratureModule() {
   const { poems, addPoem, updatePoem, deletePoem, recordQuizAttempt, notify } = useAcademy();
 
-  const [activeTab, setActiveTab] = useState<LiteratureTab>('treasury');
+  const [activeTab, setActiveTab] = useKalici<LiteratureTab>('literature', 'treasury');
 
   // Editor state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -85,7 +86,7 @@ export function LiteratureModule() {
   } | null>(null);
 
   // Library state
-  const [librarySub, setLibrarySub] = useState<LibrarySubTab>('periods');
+  const [librarySub, setLibrarySub] = useKalici<LibrarySubTab>('literature-sub', 'periods');
   const [librarySearch, setLibrarySearch] = useState('');
 
   const algoReport = useMemo(() => analyzePoemAlgorithmically(content), [content]);
